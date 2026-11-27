@@ -1,0 +1,53 @@
+create extension if not exists pgcrypto;
+
+create table apartments (
+  id uuid primary key default gen_random_uuid(),
+  label text not null default 'My apartment',
+  address text,
+  created_at timestamptz not null default now(),
+  move_in_locked_at timestamptz,
+  move_in_hash text,
+  move_out_locked_at timestamptz,
+  move_out_hash text,
+  final_pdf_hash text
+);
+
+create table entries (
+  id uuid primary key default gen_random_uuid(),
+  apartment_id uuid not null references apartments(id) on delete cascade,
+  phase text not null check (phase in ('move_in','move_out')),
+  room text not null,
+  item_key text not null,
+  photo_url text,
+  video_url text,
+  video_thumb_url text,
+  check_ok boolean,
+  note text,
+  ai_classification text check (ai_classification in ('PRE_EXISTING','NORMAL_WEAR','NEW_DAMAGE')),
+  ai_description text,
+  ai_reasoning text,
+  classification text check (classification in ('PRE_EXISTING','NORMAL_WEAR','NEW_DAMAGE')),
+  confirmed boolean not null default false,
+  lifespan_key text,
+  repair_quote_eur numeric(10,2),
+  item_age_years numeric(5,1),
+  updated_at timestamptz not null default now(),
+  unique (apartment_id, phase, room, item_key)
+);
+
+create table meters_keys (
+  apartment_id uuid not null references apartments(id) on delete cascade,
+  phase text not null check (phase in ('move_in','move_out')),
+  electricity_kwh numeric, gas_m3 numeric, water_m3 numeric,
+  keys_count int, keys_confirmed boolean not null default false,
+  primary key (apartment_id, phase)
+);
+
+alter table apartments disable row level security;
+alter table entries disable row level security;
+alter table meters_keys disable row level security;
+
+insert into storage.buckets (id, name, public) values ('media','media', true)
+on conflict (id) do nothing;
+create policy "demo read media" on storage.objects for select to anon using (bucket_id = 'media');
+create policy "demo upload media" on storage.objects for insert to anon with check (bucket_id = 'media');

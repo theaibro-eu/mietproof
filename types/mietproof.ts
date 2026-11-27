@@ -1,0 +1,110 @@
+export type Role = "tenant" | "landlord";
+export type Phase = "move_in" | "move_out";
+export type Classification = "PRE_EXISTING" | "NORMAL_WEAR" | "NEW_DAMAGE";
+export type LifespanStatus = "verified_at" | "fallback_ch" | "user_set";
+export type ChecklistItemKind = "photo" | "check" | "photo+check";
+
+export interface Apartment {
+  id: string;
+  label: string;
+  address: string | null;
+  createdAt: string;
+  moveInLockedAt: string | null;
+  moveInHash: string | null;
+  moveOutLockedAt: string | null;
+  moveOutHash: string | null;
+  finalPdfHash: string | null;
+}
+
+export interface Entry {
+  id: string;
+  apartmentId: string;
+  phase: Phase;
+  room: string;
+  itemKey: string;
+  photoUrl: string | null;
+  videoUrl: string | null;
+  videoThumbUrl: string | null;
+  checkOk: boolean | null;
+  note: string | null;
+  aiClassification: Classification | null;
+  aiDescription: string | null;
+  aiReasoning: string | null;
+  classification: Classification | null;
+  confirmed: boolean;
+  lifespanKey: string | null;
+  repairQuoteEur: number | null;
+  itemAgeYears: number | null;
+  updatedAt: string;
+}
+
+export interface MetersKeys {
+  apartmentId: string;
+  phase: Phase;
+  electricityKwh: number | null;
+  gasM3: number | null;
+  waterM3: number | null;
+  keysCount: number | null;
+  keysConfirmed: boolean;
+}
+
+export interface ChecklistItem {
+  key: string;
+  label: string;
+  kind: ChecklistItemKind;
+  lifespanKey?: string;
+}
+
+export interface ChecklistRoom {
+  slug: string;
+  title: string;
+  items: ChecklistItem[];
+}
+
+export interface LifespanEntry {
+  key: string;
+  label: string;
+  years: number | null;
+  status: LifespanStatus;
+  sourceName: string;
+  sourceUrl: string;
+  note: string;
+}
+
+export interface ZeitwertLine {
+  entryId: string;
+  label: string;
+  quoteEur: number;
+  ageYears: number;
+  lifespanYears: number;
+  ratioRemaining: number;
+  maxFairEur: number;
+  savedEur: number;
+  sourceName: string;
+  sourceUrl: string;
+  status: LifespanStatus;
+}
+
+export interface CompletenessIssue {
+  room: string;
+  itemKey?: string;
+  message: string;
+  fixHref: string;
+}
+
+export interface AuditFinding {
+  room: string;
+  itemKey: string;
+  message: string;
+}
+
+export interface ReportPayload {
+  apartment: Apartment;
+  moveInEntries: Entry[];
+  moveOutEntries: Entry[];
+  moveInMetersKeys: MetersKeys | null;
+  moveOutMetersKeys: MetersKeys | null;
+  lines: ZeitwertLine[];
+  totals: { demandEur: number; maxFairEur: number; savedEur: number };
+  generatedAt: string;
+}
