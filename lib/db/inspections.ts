@@ -1,6 +1,6 @@
 import { assertPhaseUnlocked } from "@/lib/db/apartments";
 import { getSupabaseClient } from "@/lib/db/supabase";
-import type { Classification, Entry, MetersKeys, Phase } from "@/types/mietproof";
+import type { Author, Classification, Entry, MetersKeys, Phase } from "@/types/mietproof";
 
 interface EntryRow {
   id: string;
@@ -22,6 +22,9 @@ interface EntryRow {
   lifespan_key: string | null;
   repair_quote_eur: number | null;
   item_age_years: number | null;
+  submitted_by?: Author | null;
+  ai_cost_min?: number | null;
+  ai_cost_max?: number | null;
   updated_at: string;
 }
 
@@ -35,15 +38,16 @@ interface MetersKeysRow {
   keys_confirmed: boolean;
 }
 
-export type EntryUpsert = Pick<Entry, "apartmentId" | "phase" | "room" | "itemKey"> &
-  Partial<Omit<Entry, "apartmentId" | "phase" | "room" | "itemKey" | "id" | "updatedAt">>;
+export type EntryUpsert = Pick<Entry, "apartmentId" | "phase" | "room" | "itemKey" | "submittedBy"> &
+  Partial<Omit<Entry, "apartmentId" | "phase" | "room" | "itemKey" | "submittedBy" | "id" | "updatedAt">>;
 
-export async function getEntries(apartmentId: string, phase: Phase): Promise<Entry[]> {
+export async function getEntries(apartmentId: string, phase: Phase, by: Author): Promise<Entry[]> {
   const { data, error } = await getSupabaseClient()
     .from("entries")
     .select("*")
     .eq("apartment_id", apartmentId)
     .eq("phase", phase)
+    .eq("submitted_by", by)
     .order("room")
     .order("item_key");
   if (error) throw error;
@@ -51,12 +55,13 @@ export async function getEntries(apartmentId: string, phase: Phase): Promise<Ent
 }
 
 export async function upsertEntry(entry: EntryUpsert): Promise<Entry> {
-  await assertPhaseUnlocked(entry.apartmentId, entry.phase);
+  await assertPhaseUnlocked(entry.apartmentId, entry.phase, entry.submittedBy);
   const payload: Record<string, string | number | boolean | null> = {
     apartment_id: entry.apartmentId,
     phase: entry.phase,
     room: entry.room,
     item_key: entry.itemKey,
+    submitted_by: entry.submittedBy,
   };
   const fields: Array<[keyof EntryUpsert, string]> = [
     ["videoUrl", "video_url"],
@@ -71,6 +76,8 @@ export async function upsertEntry(entry: EntryUpsert): Promise<Entry> {
     ["lifespanKey", "lifespan_key"],
     ["repairQuoteEur", "repair_quote_eur"],
     ["itemAgeYears", "item_age_years"],
+    ["aiCostMin", "ai_cost_min"],
+    ["aiCostMax", "ai_cost_max"],
   ];
   for (const [source, target] of fields) {
     const value = entry[source];
@@ -87,7 +94,7 @@ export async function upsertEntry(entry: EntryUpsert): Promise<Entry> {
 
   const { data, error } = await getSupabaseClient()
     .from("entries")
-    .upsert(record, { onConflict: "apartment_id,phase,room,item_key" })
+    .upsert(record, { onConflict: "apartment_id,phase,room,item_key,submitted_by" })
     .select("*")
     .single();
   if (error) throw error;
@@ -106,7 +113,7 @@ export async function getMetersKeys(apartmentId: string, phase: Phase): Promise<
 }
 
 export async function upsertMetersKeys(value: MetersKeys): Promise<MetersKeys> {
-  await assertPhaseUnlocked(value.apartmentId, value.phase);
+  await assertPhaseUnlocked(value.apartmentId, value.phase, null);
   const { data, error } = await getSupabaseClient()
     .from("meters_keys")
     .upsert({
@@ -131,7 +138,7 @@ export async function confirmClassification(entryId: string, classification: Cla
     .eq("id", entryId)
     .single();
   if (error) throw error;
-  await assertPhaseUnlocked(data.apartment_id as string, data.phase as Phase);
+  await assertPhaseUnlocked(data.apartment_id as string, data.phase as Phase, null);
   const result = await getSupabaseClient()
     .from("entries")
     .update({ classification, confirmed: true })
@@ -153,15 +160,17 @@ export async function updateSettlementFields(
 
 export async function acceptAll(
   apartmentId: string,
-  suggestions: Record<string, { classification: Classification; neutralDescription: string; reasoning: string }>,
+  by: Author,
+  suggestions: Record<string, { classification: Classification; neutralDescription: string; reasoning: string; costMinEur?: number | null; costMaxEur?: number | null; lifespanKey?: string | null }>,
 ): Promise<void> {
-  const entries = await getEntries(apartmentId, "move_out");
+  const entries = await getEntries(apartmentId, "move_out", by);
   for (const entry of entries) {
     const suggestion = suggestions[`${entry.room}/${entry.itemKey}`];
     if (suggestion) {
       await upsertEntry({
         apartmentId,
         phase: "move_out",
+        submittedBy: by,
         room: entry.room,
         itemKey: entry.itemKey,
         aiClassification: suggestion.classification,
@@ -169,9 +178,12 @@ export async function acceptAll(
         aiReasoning: suggestion.reasoning,
         classification: suggestion.classification,
         confirmed: true,
+        aiCostMin: suggestion.costMinEur ?? null,
+        aiCostMax: suggestion.costMaxEur ?? null,
+        ...(suggestion.lifespanKey && !entry.lifespanKey ? { lifespanKey: suggestion.lifespanKey } : {}),
       });
     } else if (entry.classification && !entry.confirmed) {
-      await upsertEntry({ apartmentId, phase: "move_out", room: entry.room, itemKey: entry.itemKey, confirmed: true });
+      await upsertEntry({ apartmentId, phase: "move_out", submittedBy: by, room: entry.room, itemKey: entry.itemKey, confirmed: true });
     }
   }
 }
@@ -197,6 +209,9 @@ function mapEntry(row: EntryRow): Entry {
     lifespanKey: row.lifespan_key,
     repairQuoteEur: row.repair_quote_eur,
     itemAgeYears: row.item_age_years,
+    submittedBy: row.submitted_by ?? "landlord",
+    aiCostMin: row.ai_cost_min == null ? null : Number(row.ai_cost_min),
+    aiCostMax: row.ai_cost_max == null ? null : Number(row.ai_cost_max),
     updatedAt: row.updated_at,
   };
 }

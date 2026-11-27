@@ -12,7 +12,16 @@ create table apartments (
   final_pdf_hash text,
   property_type text,
   property_details jsonb not null default '{}'::jsonb,
-  rooms jsonb not null default '[]'::jsonb
+  rooms jsonb not null default '[]'::jsonb,
+  invite_code text unique,
+  tenant_label text,
+  unit_number text,
+  room_number text,
+  furniture jsonb not null default '{}'::jsonb,
+  mode text not null default 'shared' check (mode in ('shared','independent')),
+  owner_username text,
+  tenant_confirmed_at timestamptz,
+  merged_report jsonb
 );
 
 create table entries (
@@ -35,8 +44,11 @@ create table entries (
   lifespan_key text,
   repair_quote_eur numeric(10,2),
   item_age_years numeric(5,1),
+  submitted_by text not null default 'landlord' check (submitted_by in ('landlord','tenant')),
+  ai_cost_min numeric(10,2),
+  ai_cost_max numeric(10,2),
   updated_at timestamptz not null default now(),
-  unique (apartment_id, phase, room, item_key)
+  constraint entries_unique_author unique (apartment_id, phase, room, item_key, submitted_by)
 );
 
 create table meters_keys (
@@ -55,3 +67,5 @@ insert into storage.buckets (id, name, public) values ('media','media', true)
 on conflict (id) do nothing;
 create policy "demo read media" on storage.objects for select to anon using (bucket_id = 'media');
 create policy "demo upload media" on storage.objects for insert to anon with check (bucket_id = 'media');
+
+-- Tenant demo accounts and their login functions: run supabase/migrations/003_roles_codes_accounts.sql next.

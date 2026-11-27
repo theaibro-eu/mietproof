@@ -6,6 +6,9 @@ export interface PendingSuggestion {
   reasoning: string;
   confidence: "low" | "medium" | "high";
   additionalPhotoRequest?: string | null;
+  costMinEur?: number | null;
+  costMaxEur?: number | null;
+  itemCategory?: string | null;
 }
 
 const key = (apartmentId: string) => `mietproof.suggestions.${apartmentId}`;

@@ -1,4 +1,6 @@
 export type Role = "tenant" | "landlord";
+export type Author = "landlord" | "tenant";
+export type ApartmentMode = "shared" | "independent";
 export type Phase = "move_in" | "move_out";
 export type Classification = "PRE_EXISTING" | "NORMAL_WEAR" | "NEW_DAMAGE";
 export type LifespanStatus = "verified_at" | "fallback_ch" | "user_set";
@@ -54,6 +56,20 @@ export interface PropertyRoom {
   type: RoomType;
 }
 
+export interface Furniture {
+  furnished: boolean | null;
+  items: string[];
+}
+
+export type MergeStatus = "agreed" | "discrepancy" | "landlord_only" | "tenant_only";
+
+export interface MergedReport {
+  generatedAt: string;
+  summary: string;
+  aiUsed: boolean;
+  items: { room: string; itemKey: string; status: MergeStatus; landlordView: string; tenantView: string; note: string }[];
+}
+
 export interface Apartment {
   id: string;
   label: string;
@@ -67,6 +83,15 @@ export interface Apartment {
   propertyType: PropertyType | null;
   propertyDetails: PropertyDetails;
   rooms: PropertyRoom[];
+  inviteCode: string | null;
+  tenantLabel: string | null;
+  unitNumber: string | null;
+  roomNumber: string | null;
+  furniture: Furniture;
+  mode: ApartmentMode;
+  ownerUsername: string | null;
+  tenantConfirmedAt: string | null;
+  mergedReport: MergedReport | null;
 }
 
 export interface Entry {
@@ -89,6 +114,9 @@ export interface Entry {
   lifespanKey: string | null;
   repairQuoteEur: number | null;
   itemAgeYears: number | null;
+  submittedBy: Author;
+  aiCostMin: number | null;
+  aiCostMax: number | null;
   updatedAt: string;
 }
 

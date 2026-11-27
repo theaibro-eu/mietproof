@@ -11,6 +11,9 @@ import { getApartment } from "@/lib/db/apartments";
 import { acceptAll, getEntries, getMetersKeys, upsertEntry } from "@/lib/db/inspections";
 import { checkCompleteness } from "@/lib/engine/completeness";
 import { checklistFor, getRooms, hasPhoto, itemLabel, roomStatus } from "@/lib/engine/propertyLayout";
+import { authorForRole, primaryAuthor } from "@/lib/engine/roles";
+import { getRole } from "@/lib/session/role";
+import { useAuthor } from "@/components/shell/useAuthor";
 import { getPendingSuggestions, setPendingSuggestion, type PendingSuggestion } from "@/lib/session/pendingSuggestions";
 import type { Apartment, AuditFinding, Entry, MetersKeys, Phase } from "@/types/mietproof";
 
@@ -34,18 +37,20 @@ export function ReviewScreen() {
   useEffect(() => {
     if (!phase) return;
     let active = true;
-    void Promise.all([getApartment(id), getEntries(id, phase), getMetersKeys(id, phase), phase === "move_out" ? getEntries(id, "move_in") : Promise.resolve([])])
-      .then(([apt, loaded, meters, inEntries]) => {
-        if (!active) return;
-        setApartment(apt);
-        setEntries(loaded);
-        setMetersKeys(meters);
-        setMoveIn(inEntries);
-        setSuggestions(getPendingSuggestions(id));
-      })
-      .catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : "Could not load this review."); });
+    void getApartment(id).then(async (apt) => {
+      const by = authorForRole(apt, getRole());
+      const [loaded, meters, inEntries] = await Promise.all([getEntries(id, phase, by), getMetersKeys(id, phase), phase === "move_out" ? getEntries(id, "move_in", primaryAuthor(apt)) : Promise.resolve([])]);
+      if (!active) return;
+      setApartment(apt);
+      setEntries(loaded);
+      setMetersKeys(meters);
+      setMoveIn(inEntries);
+      setSuggestions(getPendingSuggestions(id));
+    }).catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : "Could not load this review."); });
     return () => { active = false; };
   }, [id, phase]);
+
+  const { author, isPrimary } = useAuthor(apartment);
 
   if (!phase) return <main className="page-shell"><p className="notice notice-warning">Invalid review phase.</p></main>;
   if (error && !apartment) return <main className="page-shell"><p className="notice notice-warning">{error}</p></main>;
@@ -54,7 +59,7 @@ export function ReviewScreen() {
   const rooms = getRooms(apartment);
   const checklist = checklistFor(rooms);
   const issues = checkCompleteness(phase, checklist, entries, metersKeys, findings, id);
-  const isLocked = phase === "move_in" ? Boolean(apartment.moveInLockedAt) : Boolean(apartment.moveOutLockedAt);
+  const isLocked = isPrimary && (phase === "move_in" ? Boolean(apartment.moveInLockedAt) : Boolean(apartment.moveOutLockedAt));
   const photoEntries = entries.filter((e) => hasPhoto(e) && checklist.some((r) => r.slug === e.room));
   const key = (e: Pick<Entry, "room" | "itemKey">) => `${e.room}/${e.itemKey}`;
 
@@ -99,10 +104,11 @@ export function ReviewScreen() {
 
   async function accept(entry: Entry, suggestion: PendingSuggestion) {
     const saved = await upsertEntry({
-      apartmentId: id, phase: "move_out", room: entry.room, itemKey: entry.itemKey,
+      apartmentId: id, phase: "move_out", submittedBy: author, room: entry.room, itemKey: entry.itemKey,
       aiClassification: suggestion.classification, aiDescription: suggestion.neutralDescription, aiReasoning: suggestion.reasoning,
       classification: suggestion.classification, confirmed: true,
-      lifespanKey: entry.lifespanKey ?? checklist.find((r) => r.slug === entry.room)?.items.find((i) => i.key === entry.itemKey)?.lifespanKey ?? null,
+      aiCostMin: suggestion.costMinEur ?? null, aiCostMax: suggestion.costMaxEur ?? null,
+      lifespanKey: entry.lifespanKey ?? checklist.find((r) => r.slug === entry.room)?.items.find((i) => i.key === entry.itemKey)?.lifespanKey ?? suggestion.itemCategory ?? null,
     });
     setEntries((all) => all.map((e) => (key(e) === key(saved) ? saved : e)));
     setPendingSuggestion(id, key(entry), null);
@@ -115,7 +121,7 @@ export function ReviewScreen() {
     setSuggestions(getPendingSuggestions(id));
     if (entry.confirmed) {
       setEntries((all) => all.map((e) => (key(e) === key(entry) ? { ...e, confirmed: false } : e)));
-      void upsertEntry({ apartmentId: id, phase: "move_out", room: entry.room, itemKey: entry.itemKey, confirmed: false }).catch(() => undefined);
+      void upsertEntry({ apartmentId: id, phase: "move_out", submittedBy: author, room: entry.room, itemKey: entry.itemKey, confirmed: false }).catch(() => undefined);
     }
   }
 
@@ -123,10 +129,10 @@ export function ReviewScreen() {
     setBusy(true);
     try {
       const pending = getPendingSuggestions(id);
-      await acceptAll(id, pending);
+      await acceptAll(id, author, Object.fromEntries(Object.entries(pending).map(([k, s]) => [k, { ...s, lifespanKey: s.itemCategory ?? null }])));
       for (const k of Object.keys(pending)) setPendingSuggestion(id, k, null);
       setSuggestions({});
-      setEntries(await getEntries(id, "move_out"));
+      setEntries(await getEntries(id, "move_out", author));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not accept suggestions.");
     } finally {
@@ -155,10 +161,10 @@ export function ReviewScreen() {
         })}
       </section>
 
-      <CompletenessBanner issues={issues} />
+      {isPrimary && <CompletenessBanner issues={issues} />}
       {error && <p className="notice notice-warning" role="alert">{error}</p>}
 
-      {!isLocked && photoEntries.length > 0 && (
+      {!isLocked && isPrimary && photoEntries.length > 0 && (
         <section className="ai-panel">
           <h2>{phase === "move_in" ? "AI photo check" : "AI analysis"}</h2>
           <p className="subtle">
@@ -181,7 +187,7 @@ export function ReviewScreen() {
         </section>
       )}
 
-      {phase === "move_out" && photoEntries.some((e) => e.confirmed || suggestions[key(e)]) && (
+      {phase === "move_out" && isPrimary && photoEntries.some((e) => e.confirmed || suggestions[key(e)]) && (
         <section className="results">
           <h2>Results</h2>
           {!isLocked && Object.keys(suggestions).length > 0 && (
@@ -207,15 +213,26 @@ export function ReviewScreen() {
         </section>
       )}
 
-      {isLocked ? (
+      {!isPrimary ? (
         <section className="hash-panel">
-          <h2>Locked and read-only</h2>
-          <p>SHA-256</p>
-          <code>{phase === "move_in" ? apartment.moveInHash : apartment.moveOutHash}</code>
+          <h2>Your photos are saved</h2>
+          <p className="subtle">They are kept as Report 2 next to your landlord’s report.</p>
+          <a className="primary-button full-width" href={`/apartment/${id}/shared`}>Go to the shared report</a>
+        </section>
+      ) : isLocked ? (
+        <section className="hash-panel">
+          <h2>Locked and read-only ✓</h2>
+          <p className="subtle">Locked {new Date((phase === "move_in" ? apartment.moveInLockedAt : apartment.moveOutLockedAt) ?? "").toLocaleString("de-AT")}</p>
+          {phase === "move_in" && apartment.mode === "shared" && <a className="primary-button full-width" href={`/apartment/${id}/shared`}>Share with tenant</a>}
+          <details className="details-toggle">
+            <summary>Details</summary>
+            <p>SHA-256 fingerprint</p>
+            <code>{phase === "move_in" ? apartment.moveInHash : apartment.moveOutHash}</code>
+          </details>
         </section>
       ) : (
         <LockButton apartmentId={id} phase={phase} entries={entries} metersKeys={metersKeys} disabled={issues.length > 0 || busy}
-          onLocked={() => router.push(phase === "move_in" ? `/apartment/${id}` : `/apartment/${id}/settlement`)} />
+          onLocked={() => router.push(phase === "move_in" ? (apartment.mode === "shared" ? `/apartment/${id}/shared` : `/apartment/${id}`) : `/apartment/${id}/settlement`)} />
       )}
     </main>
   );

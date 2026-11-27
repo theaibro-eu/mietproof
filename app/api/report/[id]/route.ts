@@ -3,6 +3,7 @@ import { austrianLifespans } from "@/data/austrianLifespans";
 import { getApartment } from "@/lib/db/apartments";
 import { getEntries, getMetersKeys } from "@/lib/db/inspections";
 import { getRooms, itemLabel } from "@/lib/engine/propertyLayout";
+import { primaryAuthor } from "@/lib/engine/roles";
 import { computeLines, totals } from "@/lib/engine/zeitwert";
 import type { ReportPayload } from "@/types/mietproof";
 
@@ -15,10 +16,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return Response.json({ error: "Invalid apartment id." }, { status: 400 });
   try {
-    const [apartment, moveInEntries, moveOutEntries, moveInMetersKeys, moveOutMetersKeys] = await Promise.all([
-      getApartment(parsed.data),
-      getEntries(parsed.data, "move_in"),
-      getEntries(parsed.data, "move_out"),
+    const apartment = await getApartment(parsed.data);
+    const by = primaryAuthor(apartment);
+    const [moveInEntries, moveOutEntries, moveInMetersKeys, moveOutMetersKeys] = await Promise.all([
+      getEntries(parsed.data, "move_in", by),
+      getEntries(parsed.data, "move_out", by),
       getMetersKeys(parsed.data, "move_in"),
       getMetersKeys(parsed.data, "move_out"),
     ]);

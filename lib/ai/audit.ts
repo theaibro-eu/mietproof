@@ -4,10 +4,12 @@ import { AUDIT_SCHEMA, auditResultSchema, type AuditResult } from "@/lib/ai/sche
 import { getApartment } from "@/lib/db/apartments";
 import { getEntries } from "@/lib/db/inspections";
 import { describeProperty, getRooms, itemLabel } from "@/lib/engine/propertyLayout";
+import { primaryAuthor } from "@/lib/engine/roles";
 
 export async function auditMoveOut(apartmentId: string): Promise<AuditResult> {
   try {
-    const [apartment, entries] = await Promise.all([getApartment(apartmentId), getEntries(apartmentId, "move_out")]);
+    const apartment = await getApartment(apartmentId);
+    const entries = await getEntries(apartmentId, "move_out", primaryAuthor(apartment));
     const rooms = getRooms(apartment);
     const lines = entries.map((e) => ({
       room: e.room,

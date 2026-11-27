@@ -9,7 +9,9 @@ import { austrianLifespans } from "@/data/austrianLifespans";
 import { getApartment } from "@/lib/db/apartments";
 import { getEntries, updateSettlementFields } from "@/lib/db/inspections";
 import { buildLetter } from "@/lib/engine/letterBody";
-import { computeLines, totals as sumTotals } from "@/lib/engine/zeitwert";
+import { computeLines, maxFairDeduction, totals as sumTotals } from "@/lib/engine/zeitwert";
+import { primaryAuthor } from "@/lib/engine/roles";
+import { legalText } from "@/data/legalText";
 import { getRole, subscribeSession } from "@/lib/session/role";
 import { getRooms, itemLabel } from "@/lib/engine/propertyLayout";
 import type { Apartment, Entry, Role, ZeitwertLine } from "@/types/mietproof";
@@ -28,10 +30,19 @@ export function SettlementScreen() {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([getApartment(id), getEntries(id, "move_out"), getEntries(id, "move_in")]).then(([a, out, inn]) => {
+    void getApartment(id).then(async (a) => {
+      const by = primaryAuthor(a);
+      const [out, inn] = await Promise.all([getEntries(id, "move_out", by), getEntries(id, "move_in", by)]);
       if (!active) return;
+      // Prefill the demand with the middle of the AI estimate; the user can overwrite it.
+      const prefilled = out.map((e) => {
+        if (e.classification !== "NEW_DAMAGE" || e.repairQuoteEur !== null || e.aiCostMin === null || e.aiCostMax === null) return e;
+        const mid = Math.round((Math.min(e.aiCostMin, e.aiCostMax) + Math.max(e.aiCostMin, e.aiCostMax)) / 2);
+        void updateSettlementFields(e.id, { repairQuoteEur: mid }).catch(() => undefined);
+        return { ...e, repairQuoteEur: mid };
+      });
       setApartment(a);
-      setEntries(out);
+      setEntries(prefilled);
       setMoveIn(inn);
     }).catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : "Could not load settlement."); });
     return () => { active = false; };
@@ -52,6 +63,23 @@ export function SettlementScreen() {
     }
   }), [damage, customYears, rooms]);
   const totals = sumTotals(lines);
+
+  const yearsFor = (entry: Entry): number | null => {
+    const base = austrianLifespans.find((l) => l.key === entry.lifespanKey);
+    const years = base ? base.years ?? Number(customYears[entry.id] || NaN) : NaN;
+    return Number.isFinite(years) && years > 0 ? years : null;
+  };
+  const fairRange = (entry: Entry): [number, number] | null => {
+    const years = yearsFor(entry);
+    if (years === null || entry.itemAgeYears === null || entry.aiCostMin === null || entry.aiCostMax === null) return null;
+    const lo = Math.min(entry.aiCostMin, entry.aiCostMax);
+    const hi = Math.max(entry.aiCostMin, entry.aiCostMax);
+    return [maxFairDeduction(lo, entry.itemAgeYears, years), maxFairDeduction(hi, entry.itemAgeYears, years)];
+  };
+  const estimated = damage.reduce<[number, number] | null>((acc, e) => (e.aiCostMin !== null && e.aiCostMax !== null
+    ? [(acc?.[0] ?? 0) + Math.min(e.aiCostMin, e.aiCostMax), (acc?.[1] ?? 0) + Math.max(e.aiCostMin, e.aiCostMax)] : acc), null);
+  const fairTotal = damage.reduce<[number, number] | null>((acc, e) => { const r = fairRange(e); return r ? [(acc?.[0] ?? 0) + r[0], (acc?.[1] ?? 0) + r[1]] : acc; }, null);
+  const eur = (n: number) => new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR" }).format(n);
 
   function update(entry: Entry, patch: Partial<Pick<Entry, "repairQuoteEur" | "itemAgeYears" | "lifespanKey">>) {
     setEntries((all) => all.map((e) => (e.id === entry.id ? { ...e, ...patch } : e)));
@@ -94,12 +122,24 @@ export function SettlementScreen() {
 
   return (
     <main className="page-shell wizard-shell">
-      <a className="text-link back-link" href={`/apartment/${id}`}>← Apartment overview</a>
-      <p className="section-kicker">SETTLEMENT (KAUTIONSABRECHNUNG)</p>
-      <h1 className="page-title">Fair deduction</h1>
-      <p className="subtle">Depreciated value (Zeitwert): an item that has used part of its lifespan is only worth the remaining part.</p>
+      <p className="section-kicker">COST-TO-COST SETTLEMENT</p>
+      <h1 className="page-title">{apartment.mode === "independent" ? "Is your landlord charging fairly?" : "Fair deduction"}</h1>
+      <p className="subtle">The AI estimates repair costs. MietProof then applies depreciation (Zeitwert): an item that has used part of its lifespan is only worth the remaining part.</p>
+      {(estimated || fairTotal) && (
+        <section className="savings">
+          {estimated && <div><span>AI repair estimate</span><strong>{eur(estimated[0])} – {eur(estimated[1])}</strong></div>}
+          {fairTotal && <div className="savings-main"><span>Expected fair deduction</span><strong>{eur(fairTotal[0])} – {eur(fairTotal[1])}</strong></div>}
+        </section>
+      )}
       <SavingsSummary role={role} totals={totals} />
-      {deadline && <p className="notice">Landlord must claim in court by <strong>{deadline}</strong> (§ 1111 ABGB).</p>}
+      <details className="details-toggle">
+        <summary>Legal details</summary>
+        {deadline && <p>Landlord must claim in court by <strong>{deadline}</strong> (§ 1111 ABGB).</p>}
+        <p className="subtle">{legalText.en.abgb1109}</p>
+        <p className="subtle">{legalText.en.zeitwert}</p>
+        <p className="subtle">{legalText.en.mrg16b}</p>
+        <p className="subtle">{legalText.en.disclaimer}</p>
+      </details>
       <div className="item-list">
         {damage.length === 0 && <p className="notice notice-success">No new damage confirmed. Normal wear (gewöhnliche Abnützung) costs €0.</p>}
         {damage.map((entry) => (
@@ -110,6 +150,7 @@ export function SettlementScreen() {
             beforeUrl={moveIn.find((m) => m.room === entry.room && m.itemKey === entry.itemKey)?.photoUrls[0] ?? null}
             customYears={customYears[entry.id] ?? ""}
             line={lines.find((l) => l.entryId === entry.id) ?? null}
+            fairRange={fairRange(entry)}
             readOnly={false}
             onQuote={(v) => update(entry, { repairQuoteEur: num(v) })}
             onAge={(v) => update(entry, { itemAgeYears: num(v) })}

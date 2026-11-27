@@ -18,7 +18,9 @@ npm run build
 
 1. Create a Supabase project.
 2. Open **SQL editor** and run `supabase/schema.sql` (tables, RLS off, public `media` bucket + anon upload policy).
-3. Copy the project URL and anon key into `.env.local`.
+3. Then run `supabase/migrations/002_property_layout.sql` and `supabase/migrations/003_roles_codes_accounts.sql` (both safe to re-run).
+4. Copy the project URL and anon key into `.env.local`.
+5. Optional end-to-end check against your database and a running server: `npm run build && npm start`, then `npx tsx scripts/e2e-check.ts`.
 
 ## 3. Environment variables
 

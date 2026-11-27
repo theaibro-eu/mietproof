@@ -11,6 +11,7 @@ interface ZeitwertRowProps {
   beforeUrl: string | null;
   customYears: string;
   line: ZeitwertLine | null;
+  fairRange: [number, number] | null;
   readOnly: boolean;
   onQuote: (value: string) => void;
   onAge: (value: string) => void;
@@ -20,7 +21,7 @@ interface ZeitwertRowProps {
 
 const eur = (value: number) => new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR" }).format(value);
 
-export function ZeitwertRow({ entry, label, beforeUrl, customYears, line, readOnly, onQuote, onAge, onLifespanKey, onCustomYears }: ZeitwertRowProps) {
+export function ZeitwertRow({ entry, label, beforeUrl, customYears, line, fairRange, readOnly, onQuote, onAge, onLifespanKey, onCustomYears }: ZeitwertRowProps) {
   const lifespan = austrianLifespans.find((item) => item.key === entry.lifespanKey) ?? null;
   return (
     <article className="item-card zeitwert-row">
@@ -30,6 +31,9 @@ export function ZeitwertRow({ entry, label, beforeUrl, customYears, line, readOn
         <figure>{entry.photoUrl ? <img src={entry.photoUrl} alt={`${label} at Move-Out`} /> : <div className="pair-empty">No photo</div>}<figcaption>Move-Out</figcaption></figure>
       </div>
       {entry.aiDescription && <p className="subtle">{entry.aiDescription}</p>}
+      {entry.aiCostMin !== null && entry.aiCostMax !== null && (
+        <p><span className="badge"><span className="dot warn" />AI repair estimate {eur(Math.min(entry.aiCostMin, entry.aiCostMax))} – {eur(Math.max(entry.aiCostMin, entry.aiCostMax))}</span></p>
+      )}
       <div className="field-grid">
         <label>Repair quote or demand (€)<input type="number" min="0" step="0.01" inputMode="decimal" disabled={readOnly} value={entry.repairQuoteEur ?? ""} onChange={(e) => onQuote(e.target.value)} /></label>
         <label>Item age (years)<input type="number" min="0" step="0.5" inputMode="decimal" disabled={readOnly} value={entry.itemAgeYears ?? ""} onChange={(e) => onAge(e.target.value)} /></label>
@@ -52,6 +56,7 @@ export function ZeitwertRow({ entry, label, beforeUrl, customYears, line, readOn
       <p className="row-result">
         {line ? <>Maximum fair deduction: <strong>{eur(line.maxFairEur)}</strong> ({Math.round(line.ratioRemaining * 1000) / 10}% value remaining)</> : "Enter quote, age and lifespan to calculate."}
       </p>
+      {fairRange && <p className="subtle">Expected fair range from the AI estimate: <strong>{eur(fairRange[0])} – {eur(fairRange[1])}</strong></p>}
     </article>
   );
 }

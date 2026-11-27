@@ -2,7 +2,7 @@ import { getApartment } from "@/lib/db/apartments";
 import { getEntries } from "@/lib/db/inspections";
 import { describeProperty, getRooms } from "@/lib/engine/propertyLayout";
 import { roomTemplates } from "@/data/roomTemplates";
-import type { Apartment, Entry, Phase } from "@/types/mietproof";
+import type { Apartment, Author, Entry, Phase } from "@/types/mietproof";
 
 export interface ItemContext {
   apartment: Apartment;
@@ -27,8 +27,8 @@ export async function loadItemContext(apartmentId: string, roomSlug: string, ite
   return { apartment, roomName: room.name, roomType, itemLabel: item.label, text };
 }
 
-export async function itemEntry(apartmentId: string, phase: Phase, room: string, itemKey: string): Promise<Entry | undefined> {
-  return (await getEntries(apartmentId, phase)).find((e) => e.room === room && e.itemKey === itemKey);
+export async function itemEntry(apartmentId: string, phase: Phase, room: string, itemKey: string, by: Author): Promise<Entry | undefined> {
+  return (await getEntries(apartmentId, phase, by)).find((e) => e.room === room && e.itemKey === itemKey);
 }
 
 /** Only photos stored under this apartment's own media folder may be sent to the AI. */

@@ -34,6 +34,9 @@ function entry(room: string, itemKey: string, photoUrl: string | null, checkOk: 
     lifespanKey: null,
     repairQuoteEur: null,
     itemAgeYears: null,
+    submittedBy: "landlord",
+    aiCostMin: null,
+    aiCostMax: null,
     updatedAt: "2026-01-01T00:00:00.000Z",
   };
 }

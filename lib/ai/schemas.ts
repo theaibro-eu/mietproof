@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const LIFESPAN_KEYS = ["washbasin", "interior_door", "wall_paint", "laminate", "parquet_solid", "stove_oven", "fridge", "dishwasher", "floor_user"] as const;
+
 export const classificationSchema = z.enum(["PRE_EXISTING", "NORMAL_WEAR", "NEW_DAMAGE"]);
 
 export const interrogationResultSchema = z.object({
@@ -14,6 +16,9 @@ export const diffResultSchema = z.object({
   reasoning: z.string(),
   confidence: z.enum(["low", "medium", "high"]),
   additionalPhotoRequest: z.string().nullable().default(null),
+  costMinEur: z.number().min(0).max(50000).nullable().default(null),
+  costMaxEur: z.number().min(0).max(50000).nullable().default(null),
+  itemCategory: z.enum(LIFESPAN_KEYS).nullable().catch(null).default(null),
 });
 
 export const auditResultSchema = z.object({
@@ -43,8 +48,11 @@ export const DIFF_SCHEMA = {
     reasoning: { type: "string" },
     confidence: { type: "string", enum: ["low", "medium", "high"] },
     additionalPhotoRequest: { type: ["string", "null"] },
+    costMinEur: { type: ["number", "null"] },
+    costMaxEur: { type: ["number", "null"] },
+    itemCategory: { type: ["string", "null"], enum: [...LIFESPAN_KEYS, null] },
   },
-  required: ["classification", "neutralDescription", "reasoning", "confidence", "additionalPhotoRequest"],
+  required: ["classification", "neutralDescription", "reasoning", "confidence", "additionalPhotoRequest", "costMinEur", "costMaxEur", "itemCategory"],
 };
 
 export const AUDIT_SCHEMA = {

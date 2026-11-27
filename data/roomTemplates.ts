@@ -104,7 +104,7 @@ export const propertyTypes: { type: PropertyType; label: string; hint: string; e
   { type: "two_bedroom", label: "Two-bedroom apartment", hint: "2 bedrooms + living room", emoji: "🏢" },
   { type: "three_bedroom", label: "Three-bedroom apartment", hint: "3 bedrooms + living room", emoji: "🏢" },
   { type: "four_plus_bedroom", label: "Four or more bedrooms", hint: "Large apartment", emoji: "🏬" },
-  { type: "shared_apartment", label: "Shared apartment", hint: "Your room plus shared spaces", emoji: "👥" },
+  { type: "shared_apartment", label: "Single room (WG)", hint: "Your room plus shared spaces", emoji: "👥" },
   { type: "house", label: "House", hint: "Detached or terraced house", emoji: "🏡" },
   { type: "custom", label: "Custom layout", hint: "Build the room list yourself", emoji: "✏️" },
 ];

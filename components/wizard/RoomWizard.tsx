@@ -5,7 +5,11 @@ import { useParams, useRouter } from "next/navigation";
 import { getApartment } from "@/lib/db/apartments";
 import { getEntries } from "@/lib/db/inspections";
 import { checklistFor, getRooms, isSetupDone, roomStatus, type RoomStatus } from "@/lib/engine/propertyLayout";
-import type { Apartment, Entry, Phase } from "@/types/mietproof";
+import { authorForRole, primaryAuthor } from "@/lib/engine/roles";
+import { getRole } from "@/lib/session/role";
+import type { Apartment, Author, Entry, Phase } from "@/types/mietproof";
+import { WalkthroughCapture } from "@/components/media/WalkthroughCapture";
+import { useAuthor } from "@/components/shell/useAuthor";
 import { MetersKeysStep } from "@/components/wizard/MetersKeysStep";
 import { RoomStep } from "@/components/wizard/RoomStep";
 import { WizardProgress } from "@/components/wizard/WizardProgress";
@@ -24,11 +28,15 @@ export function RoomWizard() {
   const [moveInEntries, setMoveInEntries] = useState<Entry[]>([]);
   const [error, setError] = useState("");
   const [loadedRoom, setLoadedRoom] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const { author, isPrimary } = useAuthor(apartment);
 
   useEffect(() => {
     if (!phase) return;
     let active = true;
-    void Promise.all([getApartment(id), getEntries(id, phase), phase === "move_out" ? getEntries(id, "move_in") : Promise.resolve([])]).then(([apt, loaded, inEntries]) => {
+    void getApartment(id).then(async (apt) => {
+      const by: Author = authorForRole(apt, getRole());
+      const [loaded, inEntries] = await Promise.all([getEntries(id, phase, by), phase === "move_out" ? getEntries(id, "move_in", primaryAuthor(apt)) : Promise.resolve([])]);
       if (!active) return;
       if (!isSetupDone(apt) && loaded.length === 0) { router.replace(`/apartment/${id}/setup`); return; }
       setApartment(apt);
@@ -37,7 +45,7 @@ export function RoomWizard() {
       setLoadedRoom(roomSlug);
     }).catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : "Could not load this apartment."); });
     return () => { active = false; };
-  }, [id, phase, roomSlug, router]);
+  }, [id, phase, roomSlug, router, reloadKey]);
 
   const onEntrySaved = useCallback((saved: Entry) => {
     setEntries((all) => [...all.filter((e) => !(e.room === saved.room && e.itemKey === saved.itemKey)), saved]);
@@ -57,7 +65,7 @@ export function RoomWizard() {
     return <main className="page-shell"><p className="notice notice-warning">Lock Move-In before starting Move-Out.</p><a className="text-link" href={`/apartment/${id}`}>Back to overview</a></main>;
   }
 
-  const isLocked = phase === "move_in" ? Boolean(apartment.moveInLockedAt) : Boolean(apartment.moveOutLockedAt);
+  const isLocked = isPrimary && (phase === "move_in" ? Boolean(apartment.moveInLockedAt) : Boolean(apartment.moveOutLockedAt));
   const current = roomSlug === METERS ? null : checklist[roomIndex];
   const reviewHref = `/apartment/${id}/${phase}/review`;
   const hrefFor = (slug: string) => `/apartment/${id}/${phase}/${slug}`;
@@ -82,6 +90,7 @@ export function RoomWizard() {
       </nav>
 
       {isLocked && <p className="notice notice-success">This phase is locked and read-only.</p>}
+      {!isPrimary && <p className="notice">You are adding your own photos (Report 2). The other party’s report is not changed.</p>}
 
       {current ? (
         <section className="wizard-panel">
@@ -92,10 +101,18 @@ export function RoomWizard() {
             <ul>{current.tips.map((tip) => <li key={tip}>{tip}</li>)}</ul>
             <p className="subtle">You can add several photos per item from different angles. Everything saves automatically.</p>
           </details>
+          {!isLocked && (
+            <details className="details-toggle">
+              <summary>Capture this room with video or photos</summary>
+              <WalkthroughCapture key={`cap-${current.slug}`} apartmentId={id} phase={phase} author={author} rooms={getRooms(apartment)} roomHint={current.slug} onSaved={() => setReloadKey((k) => k + 1)} />
+            </details>
+          )}
           <RoomStep
-            key={current.slug}
+            key={`${current.slug}-${reloadKey}`}
             apartmentId={id}
             phase={phase}
+            author={author}
+            isPrimary={isPrimary}
             room={current.slug}
             items={current.items}
             entries={entries.filter((e) => e.room === current.slug)}

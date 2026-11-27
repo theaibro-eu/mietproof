@@ -10,18 +10,20 @@ import { DiffSuggestionCard, nextClassification } from "@/components/review/Diff
 import { FunctionalCheck } from "@/components/wizard/FunctionalCheck";
 import { upsertEntry } from "@/lib/db/inspections";
 import { getPendingSuggestions, setPendingSuggestion, type PendingSuggestion } from "@/lib/session/pendingSuggestions";
-import type { ChecklistItem, Classification, Entry, Phase } from "@/types/mietproof";
+import type { Author, ChecklistItem, Classification, Entry, Phase } from "@/types/mietproof";
 
 type SavePatch = Partial<Pick<Entry, "photoUrls" | "checkOk" | "note" | "confirmed" | "videoUrl" | "videoThumbUrl">>;
 
 interface RoomStepProps {
   apartmentId: string;
   phase: Phase;
+  author: Author;
   room: string;
   items: ChecklistItem[];
   entries: Entry[];
   moveInEntries: Entry[];
   readOnly: boolean;
+  isPrimary: boolean;
   onEntrySaved: (entry: Entry) => void;
   onNext: () => void;
 }
@@ -32,7 +34,7 @@ export async function requestDiff(apartmentId: string, room: string, itemKey: st
   return (await res.json()) as PendingSuggestion;
 }
 
-export function RoomStep({ apartmentId, phase, room, items, entries, moveInEntries, readOnly, onEntrySaved, onNext }: RoomStepProps) {
+export function RoomStep({ apartmentId, phase, author, room, items, entries, moveInEntries, readOnly, isPrimary, onEntrySaved, onNext }: RoomStepProps) {
   const [entryByKey, setEntryByKey] = useState(() => new Map(entries.map((entry) => [entry.itemKey, entry])));
   const latest = useRef(entryByKey);
   const [notes, setNotes] = useState(() => Object.fromEntries(entries.map((entry) => [entry.itemKey, entry.note ?? ""])));
@@ -64,7 +66,7 @@ export function RoomStep({ apartmentId, phase, room, items, entries, moveInEntri
     setStatusByKey((s) => ({ ...s, [itemKey]: "Saving…" }));
     try {
       const saved = await upsertEntry({
-        apartmentId, phase, room, itemKey,
+        apartmentId, phase, room, itemKey, submittedBy: author,
         photoUrls: current?.photoUrls ?? [],
         checkOk: current?.checkOk ?? null,
         note: current?.note ?? null,
@@ -87,12 +89,12 @@ export function RoomStep({ apartmentId, phase, room, items, entries, moveInEntri
       if (check.ok && result.ok === false) {
         setRetake((s) => ({ ...s, [item.key]: `AI asks for another photo: ${result.retakeInstruction || "please retake this photo."}` }));
       }
-      if (phase === "move_out") {
+      if (phase === "move_out" && isPrimary) {
         setAiStatus((s) => ({ ...s, [item.key]: "Comparing with Move-In…" }));
         storeSuggestion(item.key, await requestDiff(apartmentId, room, item.key, notes[item.key] ?? ""));
       }
     } catch {
-      if (phase === "move_out") {
+      if (phase === "move_out" && isPrimary) {
         storeSuggestion(item.key, { classification: "NORMAL_WEAR", neutralDescription: notes[item.key] ?? "", reasoning: "AI unavailable – please decide", confidence: "low", additionalPhotoRequest: null });
       }
     } finally {
@@ -109,13 +111,15 @@ export function RoomStep({ apartmentId, phase, room, items, entries, moveInEntri
   async function accept(item: ChecklistItem, suggestion: PendingSuggestion) {
     const current = latest.current.get(item.key);
     const saved = await upsertEntry({
-      apartmentId, phase, room, itemKey: item.key,
+      apartmentId, phase, room, itemKey: item.key, submittedBy: author,
       aiClassification: suggestion.classification,
       aiDescription: suggestion.neutralDescription,
       aiReasoning: suggestion.reasoning,
       classification: suggestion.classification,
       confirmed: true,
-      lifespanKey: current?.lifespanKey ?? item.lifespanKey ?? null,
+      aiCostMin: suggestion.costMinEur ?? null,
+      aiCostMax: suggestion.costMaxEur ?? null,
+      lifespanKey: current?.lifespanKey ?? item.lifespanKey ?? suggestion.itemCategory ?? null,
     });
     storeEntry(saved);
     storeSuggestion(item.key, null);
@@ -132,7 +136,7 @@ export function RoomStep({ apartmentId, phase, room, items, entries, moveInEntri
     });
     if (current?.confirmed) {
       storeEntry({ ...current, confirmed: false });
-      void upsertEntry({ apartmentId, phase, room, itemKey: item.key, confirmed: false }).catch(() => undefined);
+      void upsertEntry({ apartmentId, phase, room, itemKey: item.key, submittedBy: author, confirmed: false }).catch(() => undefined);
     }
   }
 
@@ -186,7 +190,7 @@ export function RoomStep({ apartmentId, phase, room, items, entries, moveInEntri
             )}
             {retake[item.key] && <RetakeNotice message={retake[item.key]} />}
             {aiStatus[item.key] && <p className="save-status"><span className="spinner" /> {aiStatus[item.key]}</p>}
-            {phase === "move_out" && needsPhoto && (suggestion ? (
+            {phase === "move_out" && isPrimary && needsPhoto && (suggestion ? (
               <DiffSuggestionCard classification={suggestion.classification} description={suggestion.neutralDescription} reasoning={suggestion.reasoning} confidence={suggestion.confidence}
                 additionalPhotoRequest={suggestion.additionalPhotoRequest ?? null} confirmed={false} readOnly={readOnly}
                 onAccept={() => void accept(item, suggestion).catch(() => undefined)} onChange={() => change(item, suggestion.classification, suggestion)} />

@@ -48,6 +48,7 @@ async function main() {
         const classification = phase === "move_out" && hasPhoto ? outcome?.classification ?? "NORMAL_WEAR" : null;
         await upsertEntry({
           apartmentId: id,
+          submittedBy: "landlord",
           phase,
           room: room.slug,
           itemKey: item.key,
@@ -67,7 +68,7 @@ async function main() {
     }
     await upsertMetersKeys({ apartmentId: id, phase, ...demoMeters[phase], keysConfirmed: true });
     const lockedAt = new Date().toISOString();
-    const hash = await phaseHash(id, phase, await getEntries(id, phase), await getMetersKeys(id, phase), lockedAt);
+    const hash = await phaseHash(id, phase, await getEntries(id, phase, "landlord"), await getMetersKeys(id, phase), lockedAt);
     await lockPhase(id, phase, hash, lockedAt);
     console.log(`  locked ${phase}: ${hash}`);
   }

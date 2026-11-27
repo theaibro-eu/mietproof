@@ -1,7 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
-import { RoleToggle } from "@/components/role/RoleToggle";
-import { StartOverLink } from "@/components/role/StartOverLink";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,24 +12,13 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#245c4b",
+  themeColor: "#F5F5F7",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
-      <body className="min-h-full">
-        <header className="site-header">
-          <Link className="wordmark" href="/" aria-label="MietProof home">
-            Miet<span>Proof</span>
-          </Link>
-          <div className="header-actions">
-            <RoleToggle />
-            <StartOverLink />
-          </div>
-        </header>
-        {children}
-      </body>
+      <body className="min-h-full">{children}</body>
     </html>
   );
 }

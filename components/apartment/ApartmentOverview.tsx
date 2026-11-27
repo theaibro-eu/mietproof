@@ -1,10 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { CodeChip } from "@/components/shell/CodeChip";
+import { useAuthor } from "@/components/shell/useAuthor";
 import { getApartment } from "@/lib/db/apartments";
 import { getEntries } from "@/lib/db/inspections";
 import { checklistFor, describeProperty, getRooms, isSetupDone, roomStatus } from "@/lib/engine/propertyLayout";
+import { handoverStatus, primaryAuthor } from "@/lib/engine/roles";
+import { setActiveApartmentId } from "@/lib/session/activeApartment";
 import type { Apartment, Entry } from "@/types/mietproof";
 
 export function ApartmentOverview() {
@@ -14,69 +19,80 @@ export function ApartmentOverview() {
   const [moveInEntries, setMoveInEntries] = useState<Entry[]>([]);
   const [moveOutEntries, setMoveOutEntries] = useState<Entry[]>([]);
   const [error, setError] = useState("");
+  const { role } = useAuthor(apartment);
 
   useEffect(() => {
     let active = true;
-    void Promise.all([getApartment(id), getEntries(id, "move_in"), getEntries(id, "move_out")]).then(([loaded, inEntries, outEntries]) => {
+    setActiveApartmentId(id);
+    void getApartment(id).then(async (loaded) => {
+      const by = primaryAuthor(loaded);
+      const [inEntries, outEntries] = await Promise.all([getEntries(id, "move_in", by), getEntries(id, "move_out", by)]);
       if (!active) return;
-      if (!isSetupDone(loaded) && inEntries.length === 0) {
-        router.replace(`/apartment/${id}/setup`);
-        return;
-      }
+      if (!isSetupDone(loaded) && inEntries.length === 0) { router.replace(`/apartment/${id}/setup`); return; }
       setApartment(loaded);
       setMoveInEntries(inEntries);
       setMoveOutEntries(outEntries);
-    }).catch((loadError: unknown) => {
-      if (active) setError(loadError instanceof Error ? loadError.message : "Could not load this apartment.");
-    });
+    }).catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : "Could not load this apartment."); });
     return () => { active = false; };
   }, [id, router]);
 
   if (error) return <main className="page-shell"><p className="notice notice-warning">{error}</p></main>;
-  if (!apartment) return <main className="page-shell"><p>Loading apartment…</p></main>;
+  if (!apartment) return <main className="page-shell"><p className="subtle">Loading…</p></main>;
 
   const rooms = getRooms(apartment);
   const checklist = checklistFor(rooms);
   const doneIn = checklist.filter((r) => roomStatus(r, moveInEntries) === "done").length;
   const doneOut = checklist.filter((r) => roomStatus(r, moveOutEntries) === "done").length;
-  const moveInLocked = Boolean(apartment.moveInLockedAt);
-  const moveOutLocked = Boolean(apartment.moveOutLockedAt);
-  const firstRoom = rooms[0]?.slug ?? "kitchen";
+  const inLocked = Boolean(apartment.moveInLockedAt);
+  const outLocked = Boolean(apartment.moveOutLockedAt);
+  const status = handoverStatus(apartment);
+  const shared = apartment.mode === "shared";
+  const isLandlord = role === "landlord";
+
+  const steps = [
+    { n: "01", title: "Move-In", text: inLocked ? "Report locked ✓" : `${doneIn} of ${rooms.length} rooms complete`, href: `/apartment/${id}/move_in`, cta: inLocked ? "View" : moveInEntries.length ? "Continue" : "Start", on: true, primary: !inLocked },
+    ...(shared ? [{ n: "02", title: "Shared report", text: apartment.tenantConfirmedAt ? "Tenant confirmed ✓" : apartment.mergedReport ? "Combined report ready" : inLocked ? "Waiting for the tenant" : "Available after Move-In is locked", href: `/apartment/${id}/shared`, cta: "Open", on: inLocked, primary: inLocked && !outLocked && !isLandlord }] : []),
+    { n: shared ? "03" : "02", title: "Move-Out", text: outLocked ? "Signed ✓" : inLocked ? `${doneOut} of ${rooms.length} rooms complete` : "Available after Move-In is locked", href: `/apartment/${id}/move_out`, cta: outLocked ? "View" : "Start", on: inLocked, primary: inLocked && !outLocked && (isLandlord || !shared) },
+    { n: shared ? "04" : "03", title: "Settlement & Report", text: outLocked ? "Fair deduction, letter and PDF" : "Available after Move-Out is signed", href: `/apartment/${id}/settlement`, cta: "Open", on: outLocked, primary: outLocked },
+  ];
 
   return (
     <main className="page-shell overview-shell">
-      <p className="section-kicker">APARTMENT FILE</p>
-      <h1 className="page-title">{apartment.label}</h1>
-      {apartment.address && <p className="subtle">{apartment.address}</p>}
+      <p className="section-kicker">{apartment.tenantLabel ? apartment.tenantLabel.toUpperCase() : "DASHBOARD"}</p>
+      <h1 className="page-title">{apartment.label}{apartment.unitNumber ? ` · Top ${apartment.unitNumber}` : ""}</h1>
+      <p><span className="badge"><span className={`dot ${status.tone}`} />{status.label}</span></p>
+
+      {shared && isLandlord && apartment.inviteCode && (
+        <section className="property-card">
+          <div>
+            <h2>Tenant invite code</h2>
+            <p>Share this code. Your tenant enters it under Tenant → “I have a code”.</p>
+          </div>
+          <CodeChip code={apartment.inviteCode} big />
+        </section>
+      )}
 
       <section className="property-card">
         <div>
-          <h2>Your property</h2>
+          <h2>Property</h2>
           <p>{describeProperty(apartment)}</p>
+          {apartment.furniture.furnished !== null && <p>{apartment.furniture.furnished ? `Furnished${apartment.furniture.items.length ? `: ${apartment.furniture.items.join(", ")}` : ""}` : "Unfurnished"}</p>}
         </div>
-        <div className="property-actions">
-          <a className="secondary-button" href={`/apartment/${id}/setup?step=details`}>Edit property</a>
-          <a className="secondary-button" href={`/apartment/${id}/setup?step=rooms`}>Edit rooms</a>
-        </div>
+        {(isLandlord || !shared) && (
+          <div className="property-actions">
+            <Link className="secondary-button" href={`/apartment/${id}/setup`}>Edit property</Link>
+            <Link className="secondary-button" href={`/apartment/${id}/setup?step=rooms`}>Edit rooms</Link>
+          </div>
+        )}
       </section>
 
       <div className="step-list">
-        <section className="step-card">
-          <div><span className="step-number">01</span><h2>Move-In</h2><p>{moveInLocked ? `Locked · ${apartment.moveInHash?.slice(0, 12) ?? "hash saved"}…` : `${doneIn} of ${rooms.length} rooms complete`}</p></div>
-          <a className="primary-button" href={moveInLocked ? `/apartment/${id}/move_in/review` : `/apartment/${id}/move_in/${firstRoom}`}>{moveInLocked ? "Locked ✓" : moveInEntries.length ? "Continue Move-In" : "Start Move-In"}</a>
-        </section>
-        <section className={`step-card${!moveInLocked ? " step-disabled" : ""}`}>
-          <div><span className="step-number">02</span><h2>Move-Out</h2><p>{moveOutLocked ? `Signed · ${apartment.moveOutHash?.slice(0, 12) ?? "hash saved"}…` : moveInLocked ? `${doneOut} of ${rooms.length} rooms complete` : "Available after Move-In is locked"}</p></div>
-          <a className="primary-button" aria-disabled={!moveInLocked} tabIndex={moveInLocked ? 0 : -1} href={moveInLocked ? (moveOutLocked ? `/apartment/${id}/move_out/review` : `/apartment/${id}/move_out/${firstRoom}`) : undefined}>{moveOutLocked ? "Locked ✓" : moveOutEntries.length ? "Continue Move-Out" : "Start Move-Out"}</a>
-        </section>
-        <section className={`step-card${!moveOutLocked ? " step-disabled" : ""}`}>
-          <div><span className="step-number">03</span><h2>Settlement</h2><p>{moveOutLocked ? "Review fair deductions and prepare a letter" : "Available after Move-Out is signed"}</p></div>
-          <a className="secondary-button" aria-disabled={!moveOutLocked} tabIndex={moveOutLocked ? 0 : -1} href={moveOutLocked ? `/apartment/${id}/settlement` : undefined}>Open settlement</a>
-        </section>
-        <section className={`step-card${!moveOutLocked ? " step-disabled" : ""}`}>
-          <div><span className="step-number">04</span><h2>Report</h2><p>{moveOutLocked ? "Handover protocol with evidence and hashes" : "Available after Move-Out is signed"}</p></div>
-          <a className="secondary-button" aria-disabled={!moveOutLocked} tabIndex={moveOutLocked ? 0 : -1} href={moveOutLocked ? `/apartment/${id}/report` : undefined}>View report</a>
-        </section>
+        {steps.map((s) => (
+          <section key={s.title} className={`step-card${s.on ? "" : " step-disabled"}`}>
+            <div><span className="step-number">{s.n}</span><h2>{s.title}</h2><p>{s.text}</p></div>
+            <Link className={s.primary ? "primary-button" : "secondary-button"} aria-disabled={!s.on} tabIndex={s.on ? 0 : -1} href={s.on ? s.href : "#"}>{s.cta}</Link>
+          </section>
+        ))}
       </div>
     </main>
   );

@@ -21,7 +21,7 @@ export type QuestionKey =
   | "outdoor"
   | "extras";
 
-const RESERVED_SLUGS = new Set(["review", "meters-keys", "setup", "settlement", "report"]);
+const RESERVED_SLUGS = new Set(["review", "meters-keys", "setup", "settlement", "report", "shared"]);
 const APARTMENT_TYPES: PropertyType[] = ["one_bedroom", "two_bedroom", "three_bedroom"];
 const FIXED_BEDROOMS: Partial<Record<PropertyType, number>> = { one_bedroom: 1, two_bedroom: 2, three_bedroom: 3 };
 const EXTRA_ORDER: ExtraSpace[] = ["hallway", "storage", "cellar", "office", "laundry", "garage", "garden"];
