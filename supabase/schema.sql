@@ -9,7 +9,10 @@ create table apartments (
   move_in_hash text,
   move_out_locked_at timestamptz,
   move_out_hash text,
-  final_pdf_hash text
+  final_pdf_hash text,
+  property_type text,
+  property_details jsonb not null default '{}'::jsonb,
+  rooms jsonb not null default '[]'::jsonb
 );
 
 create table entries (
@@ -19,6 +22,7 @@ create table entries (
   room text not null,
   item_key text not null,
   photo_url text,
+  photo_urls jsonb not null default '[]'::jsonb,
   video_url text,
   video_thumb_url text,
   check_ok boolean,

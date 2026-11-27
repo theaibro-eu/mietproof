@@ -9,7 +9,10 @@ import path from "node:path";
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 async function main() {
-  const { defaultChecklist } = await import("../data/defaultChecklist");
+  const { checklistFor, generateRooms, defaultDetails } = await import("../lib/engine/propertyLayout");
+  const demoRooms = generateRooms("one_bedroom", { ...defaultDetails("one_bedroom"), extras: [] }).map((r) =>
+    r.type === "bedroom" ? { ...r, slug: "bedroom" } : r.type === "living_room" ? { ...r, slug: "living-room" } : r);
+  const defaultChecklist = checklistFor(demoRooms);
   const { demoApartment, demoMeters, demoOutcomes } = await import("../data/demoSeed");
   const { getSupabaseClient } = await import("../lib/db/supabase");
   const { lockPhase } = await import("../lib/db/apartments");
@@ -18,7 +21,7 @@ async function main() {
   type Phase = "move_in" | "move_out";
 
   const supabase = getSupabaseClient();
-  const { data: apt, error } = await supabase.from("apartments").insert(demoApartment).select("id").single();
+  const { data: apt, error } = await supabase.from("apartments").insert({ ...demoApartment, property_type: "one_bedroom", property_details: { ...defaultDetails("one_bedroom"), extras: [], sizeSqm: 58 }, rooms: demoRooms }).select("id").single();
   if (error) throw error;
   const id = apt.id as string;
 

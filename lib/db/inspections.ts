@@ -9,6 +9,7 @@ interface EntryRow {
   room: string;
   item_key: string;
   photo_url: string | null;
+  photo_urls?: string[] | null;
   video_url: string | null;
   video_thumb_url: string | null;
   check_ok: boolean | null;
@@ -58,7 +59,6 @@ export async function upsertEntry(entry: EntryUpsert): Promise<Entry> {
     item_key: entry.itemKey,
   };
   const fields: Array<[keyof EntryUpsert, string]> = [
-    ["photoUrl", "photo_url"],
     ["videoUrl", "video_url"],
     ["videoThumbUrl", "video_thumb_url"],
     ["checkOk", "check_ok"],
@@ -76,10 +76,18 @@ export async function upsertEntry(entry: EntryUpsert): Promise<Entry> {
     const value = entry[source];
     if (value !== undefined) payload[target] = value as string | number | boolean | null;
   }
+  const record: Record<string, unknown> = payload;
+  if (entry.photoUrls !== undefined) {
+    record.photo_urls = entry.photoUrls;
+    record.photo_url = entry.photoUrls[0] ?? null;
+  } else if (entry.photoUrl !== undefined) {
+    record.photo_url = entry.photoUrl;
+    record.photo_urls = entry.photoUrl ? [entry.photoUrl] : [];
+  }
 
   const { data, error } = await getSupabaseClient()
     .from("entries")
-    .upsert(payload, { onConflict: "apartment_id,phase,room,item_key" })
+    .upsert(record, { onConflict: "apartment_id,phase,room,item_key" })
     .select("*")
     .single();
   if (error) throw error;
@@ -176,6 +184,7 @@ function mapEntry(row: EntryRow): Entry {
     room: row.room,
     itemKey: row.item_key,
     photoUrl: row.photo_url,
+    photoUrls: Array.isArray(row.photo_urls) && row.photo_urls.length > 0 ? row.photo_urls : row.photo_url ? [row.photo_url] : [],
     videoUrl: row.video_url,
     videoThumbUrl: row.video_thumb_url,
     checkOk: row.check_ok,

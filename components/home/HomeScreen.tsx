@@ -20,7 +20,7 @@ export function HomeScreen() {
       const apartment = await createApartment();
       setRole(role);
       setActiveApartmentId(apartment.id);
-      router.push(`/apartment/${apartment.id}`);
+      router.push(`/apartment/${apartment.id}/setup`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not create an apartment. Check your connection and try again.");
       setBusyRole(null);

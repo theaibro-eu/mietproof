@@ -13,6 +13,7 @@ export const diffResultSchema = z.object({
   neutralDescription: z.string(),
   reasoning: z.string(),
   confidence: z.enum(["low", "medium", "high"]),
+  additionalPhotoRequest: z.string().nullable().default(null),
 });
 
 export const auditResultSchema = z.object({
@@ -41,8 +42,9 @@ export const DIFF_SCHEMA = {
     neutralDescription: { type: "string" },
     reasoning: { type: "string" },
     confidence: { type: "string", enum: ["low", "medium", "high"] },
+    additionalPhotoRequest: { type: ["string", "null"] },
   },
-  required: ["classification", "neutralDescription", "reasoning", "confidence"],
+  required: ["classification", "neutralDescription", "reasoning", "confidence", "additionalPhotoRequest"],
 };
 
 export const AUDIT_SCHEMA = {

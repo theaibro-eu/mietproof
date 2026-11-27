@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { austrianLifespans } from "@/data/austrianLifespans";
-import { defaultChecklist } from "@/data/defaultChecklist";
 import { getApartment } from "@/lib/db/apartments";
 import { getEntries, getMetersKeys } from "@/lib/db/inspections";
+import { getRooms, itemLabel } from "@/lib/engine/propertyLayout";
 import { computeLines, totals } from "@/lib/engine/zeitwert";
 import type { ReportPayload } from "@/types/mietproof";
 
@@ -22,13 +22,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       getMetersKeys(parsed.data, "move_in"),
       getMetersKeys(parsed.data, "move_out"),
     ]);
-    const labels: Record<string, string> = {};
-    for (const room of defaultChecklist) for (const item of room.items) labels[item.key] = item.label;
-    const lines = computeLines(moveOutEntries, austrianLifespans, labels).map((line) => {
-      const entry = moveOutEntries.find((e) => e.id === line.entryId);
-      const roomTitle = defaultChecklist.find((r) => r.slug === entry?.room)?.title;
-      return roomTitle ? { ...line, label: `${roomTitle}: ${line.label}` } : line;
-    });
+    const rooms = getRooms(apartment);
+    const lines = moveOutEntries.flatMap((entry) =>
+      computeLines([entry], austrianLifespans, { [entry.itemKey]: itemLabel(rooms, entry.room, entry.itemKey) }));
     const payload: ReportPayload = {
       apartment,
       moveInEntries,

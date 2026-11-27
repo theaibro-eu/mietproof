@@ -6,19 +6,13 @@ import { LetterPreview } from "@/components/settlement/LetterPreview";
 import { SavingsSummary } from "@/components/settlement/SavingsSummary";
 import { ZeitwertRow } from "@/components/settlement/ZeitwertRow";
 import { austrianLifespans } from "@/data/austrianLifespans";
-import { defaultChecklist } from "@/data/defaultChecklist";
 import { getApartment } from "@/lib/db/apartments";
 import { getEntries, updateSettlementFields } from "@/lib/db/inspections";
 import { buildLetter } from "@/lib/engine/letterBody";
 import { computeLines, totals as sumTotals } from "@/lib/engine/zeitwert";
 import { getRole, subscribeSession } from "@/lib/session/role";
+import { getRooms, itemLabel } from "@/lib/engine/propertyLayout";
 import type { Apartment, Entry, Role, ZeitwertLine } from "@/types/mietproof";
-
-export function itemLabel(room: string, itemKey: string): string {
-  const roomDef = defaultChecklist.find((r) => r.slug === room);
-  const item = roomDef?.items.find((i) => i.key === itemKey);
-  return `${roomDef?.title ?? room}: ${item?.label ?? itemKey}`;
-}
 
 export function SettlementScreen() {
   const { id } = useParams<{ id: string }>();
@@ -44,6 +38,7 @@ export function SettlementScreen() {
   }, [id]);
 
   const damage = entries.filter((e) => e.confirmed && e.classification === "NEW_DAMAGE");
+  const rooms = useMemo(() => (apartment ? getRooms(apartment) : []), [apartment]);
 
   const lines = useMemo<ZeitwertLine[]>(() => damage.flatMap((entry) => {
     const base = austrianLifespans.find((l) => l.key === entry.lifespanKey);
@@ -51,11 +46,11 @@ export function SettlementScreen() {
     const years = base.years ?? Number(customYears[entry.id] || NaN);
     if (!Number.isFinite(years) || years <= 0) return [];
     try {
-      return computeLines([entry], [{ ...base, years }], { [entry.itemKey]: itemLabel(entry.room, entry.itemKey) });
+      return computeLines([entry], [{ ...base, years }], { [entry.itemKey]: itemLabel(rooms, entry.room, entry.itemKey) });
     } catch {
       return [];
     }
-  }), [damage, customYears]);
+  }), [damage, customYears, rooms]);
   const totals = sumTotals(lines);
 
   function update(entry: Entry, patch: Partial<Pick<Entry, "repairQuoteEur" | "itemAgeYears" | "lifespanKey">>) {
@@ -111,8 +106,8 @@ export function SettlementScreen() {
           <ZeitwertRow
             key={entry.id}
             entry={entry}
-            label={itemLabel(entry.room, entry.itemKey)}
-            beforeUrl={moveIn.find((m) => m.room === entry.room && m.itemKey === entry.itemKey)?.photoUrl ?? null}
+            label={itemLabel(rooms, entry.room, entry.itemKey)}
+            beforeUrl={moveIn.find((m) => m.room === entry.room && m.itemKey === entry.itemKey)?.photoUrls[0] ?? null}
             customYears={customYears[entry.id] ?? ""}
             line={lines.find((l) => l.entryId === entry.id) ?? null}
             readOnly={false}

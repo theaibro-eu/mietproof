@@ -5,6 +5,7 @@ export interface PendingSuggestion {
   neutralDescription: string;
   reasoning: string;
   confidence: "low" | "medium" | "high";
+  additionalPhotoRequest?: string | null;
 }
 
 const key = (apartmentId: string) => `mietproof.suggestions.${apartmentId}`;

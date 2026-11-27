@@ -1,5 +1,5 @@
 import { Document, Image, Link, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { defaultChecklist } from "@/data/defaultChecklist";
+import { checklistFor, describeProperty, getRooms } from "@/lib/engine/propertyLayout";
 import { legalText } from "@/data/legalText";
 import type { Entry, MetersKeys, ReportPayload } from "@/types/mietproof";
 
@@ -49,10 +49,11 @@ export function HandoverReportDoc({ data, role }: { data: ReportPayload; role: s
         <Text style={styles.muted}>Rolle / Role: {role === "landlord" ? "Vermieter / Landlord" : "Mieter / Tenant"}</Text>
         <Text style={styles.muted}>Übergabe / Move-In locked: {date(apartment.moveInLockedAt)}</Text>
         <Text style={styles.muted}>Rückgabe / Move-Out signed: {date(apartment.moveOutLockedAt)}</Text>
+        <Text style={styles.muted}>Objekt / Property: {describeProperty(apartment)}</Text>
         <Text style={styles.muted}>Erstellt / Generated: {date(data.generatedAt)}</Text>
 
-        {defaultChecklist.map((room) => (
-          <View key={room.slug} wrap={false}>
+        {checklistFor(getRooms(apartment)).map((room) => (
+          <View key={room.slug}>
             <Text style={styles.h2}>{room.title}</Text>
             {room.items.map((item) => {
               const before = find(data.moveInEntries, room.slug, item.key);
@@ -63,13 +64,19 @@ export function HandoverReportDoc({ data, role }: { data: ReportPayload; role: s
                   {item.kind !== "check" && (
                     <View style={styles.pair}>
                       <View style={styles.photoBox}>
-                        {before?.photoUrl ? <Image style={styles.photo} src={before.photoUrl} /> : <Text style={styles.muted}>Kein Foto / No photo</Text>}
+                        {before?.photoUrls[0] ? <Image style={styles.photo} src={before.photoUrls[0]} /> : <Text style={styles.muted}>Kein Foto / No photo</Text>}
                         <Text style={styles.muted}>Einzug / Move-In</Text>
                       </View>
                       <View style={styles.photoBox}>
-                        {after?.photoUrl ? <Image style={styles.photo} src={after.photoUrl} /> : <Text style={styles.muted}>Kein Foto / No photo</Text>}
+                        {after?.photoUrls.at(-1) ? <Image style={styles.photo} src={after.photoUrls.at(-1) as string} /> : <Text style={styles.muted}>Kein Foto / No photo</Text>}
                         <Text style={styles.muted}>Auszug / Move-Out</Text>
                       </View>
+                    </View>
+                  )}
+                  {[...(before?.photoUrls.slice(1) ?? []), ...(after?.photoUrls.slice(0, -1) ?? [])].length > 0 && (
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginBottom: 4 }}>
+                      {before?.photoUrls.slice(1).map((u) => <Image key={u} style={{ width: 80, height: 60, objectFit: "cover" }} src={u} />)}
+                      {after?.photoUrls.slice(0, -1).map((u) => <Image key={u} style={{ width: 80, height: 60, objectFit: "cover", border: "1 solid #c45d47" }} src={u} />)}
                     </View>
                   )}
                   {item.kind !== "photo" && (

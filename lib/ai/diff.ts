@@ -1,19 +1,38 @@
+import type { Part } from "@google/genai";
+import { belongsToApartment, itemEntry, loadItemContext } from "@/lib/ai/context";
 import { generateJson } from "@/lib/ai/generateJson";
 import { urlToInlinePart } from "@/lib/ai/image";
 import { diffInstruction } from "@/lib/ai/prompts";
 import { DIFF_SCHEMA, diffResultSchema, type DiffResult } from "@/lib/ai/schemas";
 
-export async function diffPhotos(input: { moveInUrl: string; moveOutUrl: string; itemLabel: string; note: string }): Promise<DiffResult> {
+const MAX_PER_PHASE = 3;
+
+export async function diffPhotos(input: { apartmentId: string; room: string; itemKey: string; note: string }): Promise<DiffResult> {
+  const fallback = (reasoning: string): DiffResult => ({ classification: "NORMAL_WEAR", confidence: "low", neutralDescription: input.note, reasoning, additionalPhotoRequest: null });
   try {
-    const [moveIn, moveOut] = await Promise.all([urlToInlinePart(input.moveInUrl), urlToInlinePart(input.moveOutUrl)]);
+    const context = await loadItemContext(input.apartmentId, input.room, input.itemKey);
+    const [before, after] = await Promise.all([
+      itemEntry(input.apartmentId, "move_in", input.room, input.itemKey),
+      itemEntry(input.apartmentId, "move_out", input.room, input.itemKey),
+    ]);
+    const own = (urls: string[] | undefined) => (urls ?? []).filter((u) => belongsToApartment(u, input.apartmentId));
+    const inUrls = own(before?.photoUrls).slice(0, MAX_PER_PHASE);
+    const outUrls = own(after?.photoUrls).slice(-MAX_PER_PHASE);
+    if (outUrls.length === 0) return fallback("No Move-Out photo yet – please add one");
+    if (inUrls.length === 0) return fallback("No Move-In photo to compare – please decide");
+
+    const parts: Part[] = [];
+    for (const [i, url] of inUrls.entries()) parts.push({ text: `Move-In photo ${i + 1}:` }, await urlToInlinePart(url));
+    for (const [i, url] of outUrls.entries()) parts.push({ text: `Move-Out photo ${i + 1}:` }, await urlToInlinePart(url));
+
     return await generateJson(
-      `Item: ${input.itemLabel}\nUser note: ${input.note || "None"}\nThe first image is Move-In. The second image is Move-Out.`,
+      `${context.text}\nUser note: ${input.note || "None"}\nMove-In photos: ${inUrls.length}. Move-Out photos: ${outUrls.length}.`,
       diffInstruction,
       DIFF_SCHEMA,
       diffResultSchema,
-      [moveIn, moveOut],
+      parts,
     );
   } catch {
-    return { classification: "NORMAL_WEAR", confidence: "low", neutralDescription: input.note, reasoning: "AI unavailable – please decide" };
+    return fallback("AI unavailable – please decide");
   }
 }

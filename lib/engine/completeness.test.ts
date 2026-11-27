@@ -21,6 +21,7 @@ function entry(room: string, itemKey: string, photoUrl: string | null, checkOk: 
     room,
     itemKey,
     photoUrl,
+    photoUrls: photoUrl ? [photoUrl] : [],
     videoUrl: null,
     videoThumbUrl: null,
     checkOk,

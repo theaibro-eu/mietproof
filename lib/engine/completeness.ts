@@ -1,3 +1,4 @@
+import { hasPhoto } from "@/lib/engine/propertyLayout";
 import type {
   AuditFinding,
   ChecklistRoom,
@@ -21,11 +22,11 @@ export function checkCompleteness(
   for (const room of checklist) {
     for (const item of room.items) {
       const entry = entryMap.get(`${room.slug}/${item.key}`);
-      if ((item.kind === "photo" || item.kind === "photo+check") && !entry?.photoUrl) {
-        issues.push(makeIssue(apartmentId, phase, room.slug, item.key, `Add a photo of ${item.label.toLowerCase()}.`));
+      if ((item.kind === "photo" || item.kind === "photo+check") && !hasPhoto(entry)) {
+        issues.push(makeIssue(apartmentId, phase, room.slug, item.key, `${room.title}: add a photo of ${item.label.toLowerCase()}.`));
       }
       if ((item.kind === "check" || item.kind === "photo+check") && entry?.checkOk == null) {
-        issues.push(makeIssue(apartmentId, phase, room.slug, item.key, `Answer the check for ${item.label.toLowerCase()}.`));
+        issues.push(makeIssue(apartmentId, phase, room.slug, item.key, `${room.title}: answer the check for ${item.label.toLowerCase()}.`));
       }
     }
   }
@@ -39,7 +40,7 @@ export function checkCompleteness(
 
   if (phase === "move_out") {
     for (const entry of entries) {
-      if (entry.photoUrl && (!entry.confirmed || !entry.classification)) {
+      if (hasPhoto(entry) && (!entry.confirmed || !entry.classification)) {
         issues.push(makeIssue(apartmentId, phase, entry.room, entry.itemKey, "Confirm the photo classification."));
       }
     }

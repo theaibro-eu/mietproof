@@ -4,6 +4,56 @@ export type Classification = "PRE_EXISTING" | "NORMAL_WEAR" | "NEW_DAMAGE";
 export type LifespanStatus = "verified_at" | "fallback_ch" | "user_set";
 export type ChecklistItemKind = "photo" | "check" | "photo+check";
 
+export type PropertyType =
+  | "individual_room"
+  | "studio"
+  | "one_bedroom"
+  | "two_bedroom"
+  | "three_bedroom"
+  | "four_plus_bedroom"
+  | "shared_apartment"
+  | "house"
+  | "custom";
+
+export type RoomType =
+  | "bedroom"
+  | "living_room"
+  | "kitchen"
+  | "kitchen_area"
+  | "bathroom"
+  | "toilet"
+  | "hallway"
+  | "balcony"
+  | "terrace"
+  | "storage"
+  | "cellar"
+  | "office"
+  | "laundry"
+  | "garage"
+  | "garden"
+  | "other";
+
+export type ExtraSpace = "hallway" | "storage" | "cellar" | "office" | "laundry" | "garage" | "garden";
+
+/** `null` means "I don't know" or not asked for this property type. */
+export interface PropertyDetails {
+  sizeSqm: number | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  livingRooms: number | null;
+  kitchen: "separate" | "open" | "none" | null;
+  separateToilet: boolean | null;
+  outdoor: "balcony" | "terrace" | "both" | "none" | null;
+  extras: ExtraSpace[];
+  roomsCustomized: boolean;
+}
+
+export interface PropertyRoom {
+  slug: string;
+  name: string;
+  type: RoomType;
+}
+
 export interface Apartment {
   id: string;
   label: string;
@@ -14,6 +64,9 @@ export interface Apartment {
   moveOutLockedAt: string | null;
   moveOutHash: string | null;
   finalPdfHash: string | null;
+  propertyType: PropertyType | null;
+  propertyDetails: PropertyDetails;
+  rooms: PropertyRoom[];
 }
 
 export interface Entry {
@@ -23,6 +76,7 @@ export interface Entry {
   room: string;
   itemKey: string;
   photoUrl: string | null;
+  photoUrls: string[];
   videoUrl: string | null;
   videoThumbUrl: string | null;
   checkOk: boolean | null;
@@ -58,6 +112,8 @@ export interface ChecklistItem {
 export interface ChecklistRoom {
   slug: string;
   title: string;
+  type: RoomType;
+  tips: string[];
   items: ChecklistItem[];
 }
 

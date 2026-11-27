@@ -3,7 +3,12 @@ import { interrogatePhoto } from "@/lib/ai/interrogate";
 
 export const maxDuration = 30;
 
-const bodySchema = z.object({ imageUrl: z.string().url(), room: z.string().min(1).max(80), itemLabel: z.string().min(1).max(160) });
+const bodySchema = z.object({
+  apartmentId: z.string().uuid(),
+  room: z.string().min(1).max(80),
+  itemKey: z.string().min(1).max(80),
+  imageUrl: z.string().url().max(1000),
+});
 
 export async function POST(req: Request) {
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
