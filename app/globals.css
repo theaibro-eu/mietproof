@@ -879,3 +879,244 @@ button:disabled {
     font-size: 16px;
   }
 }
+
+.camera-control {
+  flex: 1;
+  min-width: 0;
+}
+
+.media-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  align-items: center;
+}
+
+.secondary-button.is-disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.video-block {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.video-title {
+  font-weight: 700;
+}
+
+.video-title .subtle {
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.video-saved {
+  display: grid;
+  gap: 6px;
+}
+
+.video-saved video {
+  width: 100%;
+  max-height: 320px;
+  border: 1px solid var(--line);
+  background: #111;
+}
+
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  border: 2px solid var(--line);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.recorder {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: #0d1513;
+  color: #fff;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+
+.recorder-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.recorder-title {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recorder-chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.recorder-stage {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+}
+
+.recorder-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.recorder-countdown {
+  position: absolute;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 120px;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+  animation: pop 0.7s ease-out infinite;
+}
+
+@keyframes pop {
+  from { transform: scale(1.4); opacity: 0.2; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.recorder-badge {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff3b30;
+  animation: blink 1s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to { visibility: hidden; }
+}
+
+.recorder-guide,
+.recorder-hint {
+  position: absolute;
+  bottom: 14px;
+  max-width: 90%;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+.recorder-hint {
+  position: static;
+  border-radius: 6px;
+}
+
+.recorder-controls {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 16px 16px 22px;
+}
+
+.record-button {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.record-button svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 6;
+}
+
+.ring-progress {
+  fill: none;
+  stroke: #ff3b30;
+  stroke-width: 6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.1s linear;
+}
+
+.record-core {
+  position: absolute;
+  inset: 16px;
+  border-radius: 50%;
+  background: #ff3b30;
+  transition: inset 0.2s ease, border-radius 0.2s ease;
+}
+
+.record-button.is-recording .record-core {
+  inset: 30px;
+  border-radius: 8px;
+}
+
+.recorder-label {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.85);
+  text-align: center;
+}
+
+.recorder-review {
+  display: grid;
+  width: min(100%, 520px);
+  gap: 10px;
+}
+
+.recorder-light {
+  border-color: rgba(255, 255, 255, 0.6);
+  color: #fff;
+}
+
+.recorder-light:hover {
+  background: rgba(255, 255, 255, 0.1);
+}

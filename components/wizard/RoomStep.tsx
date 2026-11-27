@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { BeforeAfterPair } from "@/components/media/BeforeAfterPair";
 import { CameraCapture } from "@/components/media/CameraCapture";
 import { RetakeNotice } from "@/components/media/RetakeNotice";
+import { VideoCapture } from "@/components/media/VideoCapture";
 import { DiffSuggestionCard, nextClassification } from "@/components/review/DiffSuggestionCard";
 import { FunctionalCheck } from "@/components/wizard/FunctionalCheck";
 import { upsertEntry } from "@/lib/db/inspections";
@@ -106,7 +107,7 @@ export function RoomStep({ apartmentId, phase, room, items, entries, moveInEntri
     for (const timer of timers.current.values()) window.clearTimeout(timer);
   }, []);
 
-  async function save(itemKey: string, patch: Partial<Pick<Entry, "photoUrl" | "checkOk" | "note" | "confirmed">>) {
+  async function save(itemKey: string, patch: Partial<Pick<Entry, "photoUrl" | "checkOk" | "note" | "confirmed" | "videoUrl" | "videoThumbUrl">>) {
     const current = entryByKey.get(itemKey);
     setStatusByKey((state) => ({ ...state, [itemKey]: "Saving…" }));
     try {
@@ -208,6 +209,17 @@ export function RoomStep({ apartmentId, phase, room, items, entries, moveInEntri
                 onChange={(value) => void save(item.key, { checkOk: value }).catch(() => undefined)}
               />
             )}
+            <VideoCapture
+              apartmentId={apartmentId}
+              phase={phase}
+              room={room}
+              itemKey={item.key}
+              label={item.label}
+              videoUrl={entry?.videoUrl ?? null}
+              thumbUrl={entry?.videoThumbUrl ?? null}
+              readOnly={readOnly}
+              onSaved={(video) => save(item.key, video)}
+            />
             <details className="note-disclosure">
               <summary>Add note</summary>
               <textarea

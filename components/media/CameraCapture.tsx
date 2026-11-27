@@ -44,18 +44,34 @@ export function CameraCapture({ apartmentId, phase, room, itemKey, readOnly, onU
 
   return (
     <div className="camera-control">
-      <label className={`primary-button${readOnly || busy ? " is-disabled" : ""}`}>
-        {busy ? "Checking and saving…" : "Take photo"}
-        <input
-          ref={inputRef}
-          className="visually-hidden"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          disabled={readOnly || busy}
-          onChange={(event) => void handleCapture(event.currentTarget.files?.[0])}
-        />
-      </label>
+      <div className="media-buttons">
+        <label className={`primary-button${readOnly || busy ? " is-disabled" : ""}`}>
+          {busy ? "Checking and saving…" : "📷 Take photo"}
+          <input
+            ref={inputRef}
+            className="visually-hidden"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            disabled={readOnly || busy}
+            onChange={(event) => void handleCapture(event.currentTarget.files?.[0])}
+          />
+        </label>
+        <label className={`secondary-button${readOnly || busy ? " is-disabled" : ""}`}>
+          ⇪ Upload photo
+          <input
+            className="visually-hidden"
+            type="file"
+            accept="image/*"
+            disabled={readOnly || busy}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              void handleCapture(file);
+            }}
+          />
+        </label>
+      </div>
       {message && <RetakeNotice message={message} />}
     </div>
   );
