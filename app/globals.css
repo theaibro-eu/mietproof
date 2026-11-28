@@ -3154,3 +3154,17 @@ html.dark .origin-tag.unverified {
   background: #fbf1e1;
   color: #6b4610;
 }
+
+/* Dark mode hover states (light-mode hovers above use near-white backgrounds) */
+html.dark .profile-menu > button:hover,
+html.dark .theme-menu button:hover { background: #2a3744; color: var(--ink); }
+html.dark .theme-menu button[aria-checked="true"] { background: var(--brand); color: #fff; }
+html.dark .app-shell .nav-link:hover:not(.active),
+html.dark .menu-button:hover,
+html.dark .collapse-button:hover { background: #243140; color: var(--ink); }
+html.dark .choice-big:hover,
+html.dark .option-card:hover { background: #243140; color: var(--ink); }
+html.dark .secondary-button:hover:not(.is-disabled):not(:disabled) { background: #2a3744; color: var(--ink); }
+html.dark .primary-button:hover:not(.is-disabled):not(:disabled):not(.brand-button) { background: #b9cfff; color: #0b1220; }
+html.dark .primary-button.brand-button:hover:not(.is-disabled):not(:disabled) { background: var(--brand-hover); color: #fff; }
+html.dark .profile-avatar { color: #0b1220; }
