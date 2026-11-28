@@ -2225,6 +2225,21 @@ html[data-sidebar="collapsed"] .nav-link[data-tooltip]:focus-visible::after {
   backdrop-filter: saturate(180%) blur(20px);
 }
 
+html.dark .sidebar { background: rgba(21, 30, 40, 0.92); }
+html.dark .mobile-bar { background: rgba(17, 24, 32, 0.88); }
+html.dark .badge { background: #243140; color: var(--ink); }
+html.dark .code-chip { background: #1b2530; border-color: var(--line); color: var(--ink); }
+html.dark .progress-track { background: #2a3744; }
+html.dark .segmented { background: #243140; }
+html.dark .segmented button { color: var(--ink); }
+html.dark .segmented button[aria-pressed="true"],
+html.dark .segmented button.selected,
+html.dark .segmented button.active { background: #33414e; }
+html.dark .room-chip { background: var(--card); border-color: var(--line); color: var(--ink); }
+html.dark .room-chip.done { background: #1d3328; border-color: #3f7a5e; color: #bfe3cc; }
+html.dark .room-chip.partial { background: #3a2c16; border-color: #a8772e; color: #f3d29b; }
+html.dark .tips { background: #2c2416; color: var(--ink); }
+
 .sidebar-top {
   display: flex;
   align-items: center;
