@@ -7,7 +7,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "MietProof | Fair deposit settlement",
   description: "Document an Austrian apartment handover and deposit settlement.",
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  icons: { icon: { url: "/icon.svg", type: "image/svg+xml" }, apple: "/icon.svg" },
   appleWebApp: { capable: true, title: "MietProof", statusBarStyle: "default" },
 };
 

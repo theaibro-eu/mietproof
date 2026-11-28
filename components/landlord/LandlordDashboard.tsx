@@ -138,7 +138,7 @@ export function LandlordDashboard() {
             {aiOnline === null ? "Checking AI…" : aiOnline ? "AI connected" : "AI offline"}
           </p>
         </div>
-        <button className="primary-button" type="button" disabled={busy} onClick={() => setCreateOpen(true)}>+ Create tenant</button>
+        <button className="primary-button brand-button" type="button" disabled={busy} onClick={() => setCreateOpen(true)}>+ Create tenant</button>
       </div>
       {error && <p className="notice notice-warning" role="alert">{error}</p>}
       {apartments === null && !error && <p className="subtle">Loading…</p>}

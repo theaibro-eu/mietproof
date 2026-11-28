@@ -7,6 +7,7 @@ import { useCombinedReportController, useCombinedReport } from "@/components/she
 import { formatCounts } from "@/lib/engine/mergeRules";
 import { clearActiveApartment, getActiveApartmentId } from "@/lib/session/activeApartment";
 import { forgetDeviceSession, getDeviceSession } from "@/lib/session/deviceSession";
+import { Logo } from "@/components/Logo";
 import { getRole, setRole, subscribeSession } from "@/lib/session/role";
 import { getTenantUser } from "@/lib/session/tenantUser";
 import { applyTheme, getTheme, setTheme, type ThemeChoice } from "@/lib/session/theme";
@@ -144,7 +145,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="app-shell">
       <header className="mobile-bar">
         <button className="menu-button" type="button" aria-expanded={open} aria-controls="app-nav" aria-label="Open menu" onClick={() => setOpen(true)}>☰ Menu</button>
-        <Link className="brand" href="/">MietProof</Link>
+        <Link className="brand brand-logo" href="/" aria-label="MietProof home"><Logo size="sm" /></Link>
         <span className="role-pill">{role === "landlord" ? "Landlord" : "Tenant"}</span>
       </header>
 
@@ -152,7 +153,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside id="app-nav" className={`sidebar${open ? " is-open" : ""}`} aria-label="Main navigation">
         <div className="sidebar-top">
-          <Link className="brand sidebar-text" href="/">MietProof</Link>
+          <Link className="brand brand-logo" href="/" aria-label="MietProof home"><Logo size="sm" textClassName="sidebar-text" /></Link>
           <button className="collapse-button desktop-only" type="button" onClick={toggleCollapsed} aria-expanded={!collapsed} aria-controls="app-nav" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             <span className="collapse-icon" aria-hidden="true">«</span>
           </button>
