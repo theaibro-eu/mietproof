@@ -6,7 +6,7 @@ import { deductionBadge, RepairBreakdown, type BreakdownPatch } from "@/componen
 import type { Breakdown } from "@/lib/costing";
 import type { DamageFinding } from "@/types/mietproof";
 
-const CLASS_TONE = { NEW_DAMAGE: "cls-new", NORMAL_WEAR: "cls-wear", PRE_EXISTING: "cls-pre" } as const;
+const CLASS_TONE = { NEW_DAMAGE: "cls-new", NORMAL_WEAR: "cls-wear", PRE_EXISTING: "cls-pre", NO_MOVE_IN_BASELINE: "cls-nobase" } as const;
 
 /** One settlement line per confirmed damage: evidence, classification, repair plan, cost source and Zeitwert maths. */
 export function ZeitwertRow({ finding, number, label, beforeUrl, afterUrl, beforeDate, afterDate, breakdown, readOnly, onChange }: {

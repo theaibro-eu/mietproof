@@ -1,5 +1,5 @@
 import { getSupabaseClient } from "@/lib/db/supabase";
-import type { Classification, DamageFinding, FindingCategory, FindingSurface, RepairPlan, Severity } from "@/types/mietproof";
+import type { Classification, DamageFinding, FindingCategory, FindingSurface, RepairCostEstimate, RepairPlan, Severity } from "@/types/mietproof";
 
 export interface FindingInput {
   category: FindingCategory;
@@ -24,13 +24,14 @@ export interface FindingInput {
   cropSha256?: string | null;
   estimatedSize?: string | null;
   repairPlan?: RepairPlan | null;
+  costEstimate?: RepairCostEstimate | null;
   quoteEur?: number | null;
   ageYears?: number | null;
   lifespanKey?: string | null;
   customLifespanYears?: number | null;
 }
 
-export type FindingPatch = Partial<Pick<DamageFinding, "classification" | "confirmed" | "rejected" | "quoteEur" | "ageYears" | "lifespanKey" | "customLifespanYears" | "costSource" | "costReferenceKey" | "cropUrl" | "cropSha256">>;
+export type FindingPatch = Partial<Pick<DamageFinding, "classification" | "confirmed" | "rejected" | "quoteEur" | "ageYears" | "lifespanKey" | "customLifespanYears" | "costSource" | "costReferenceKey" | "cropUrl" | "cropSha256" | "costEstimate">>;
 
 interface FindingRow {
   id: string;
@@ -64,6 +65,7 @@ interface FindingRow {
   cost_reference_key?: string | null;
   estimated_size?: string | null;
   repair_plan?: RepairPlan | null;
+  cost_estimate?: RepairCostEstimate | null;
   created_at: string;
 }
 
@@ -79,6 +81,7 @@ const PATCH_COLUMNS: Record<keyof FindingPatch, string> = {
   costReferenceKey: "cost_reference_key",
   cropUrl: "crop_url",
   cropSha256: "crop_sha256",
+  costEstimate: "cost_estimate",
 };
 
 const LEGACY_COLUMNS = new Set(["entry_id", "category", "surface", "box", "ai_classification", "classification", "confirmed", "neutral_description", "reasoning", "confidence"]);
@@ -87,7 +90,7 @@ const missingColumn = (error: { code?: string; message?: string }) => error.code
 
 export class EvidenceMigrationNeededError extends Error {
   constructor() {
-    super("Database update needed: run supabase/migrations/008_damage_evidence.sql in the Supabase SQL editor.");
+    super("Database update needed: run the pending files in supabase/migrations (008, 009, 010) in the Supabase SQL editor.");
     this.name = "EvidenceMigrationNeededError";
   }
 }
@@ -128,6 +131,7 @@ export async function createFinding(entryId: string, finding: FindingInput): Pro
     crop_sha256: finding.cropSha256 ?? null,
     estimated_size: finding.estimatedSize ?? null,
     repair_plan: finding.repairPlan ?? null,
+    ...(finding.costEstimate ? { cost_estimate: finding.costEstimate } : {}),
     quote_eur: finding.quoteEur ?? null,
     age_years: finding.ageYears ?? null,
     lifespan_key: finding.lifespanKey ?? null,
@@ -136,7 +140,11 @@ export async function createFinding(entryId: string, finding: FindingInput): Pro
   };
   const supabase = getSupabaseClient();
   let result = await supabase.from("findings").insert(row).select("*").single();
-  // Step down one migration at a time (009 → 008 → base) so a missing column never loses the finding.
+  // Step down one migration at a time (010 → 009 → 008 → base) so a missing column never loses the finding.
+  if (result.error && missingColumn(result.error) && "cost_estimate" in row) {
+    delete row.cost_estimate;
+    result = await supabase.from("findings").insert(row).select("*").single();
+  }
   if (result.error && missingColumn(result.error)) {
     const without009 = Object.fromEntries(Object.entries(row).filter(([k]) => k !== "estimated_size" && k !== "repair_plan"));
     result = await supabase.from("findings").insert(without009).select("*").single();
@@ -155,6 +163,8 @@ export async function updateFinding(findingId: string, patch: FindingPatch): Pro
   }
   const { error } = await getSupabaseClient().from("findings").update(payload).eq("id", findingId);
   if (error) {
+    // The stored estimate is a cache; before migration 010 it simply is not persisted.
+    if (missingColumn(error) && Object.keys(payload).every((k) => k === "cost_estimate")) return;
     if (missingColumn(error)) throw new EvidenceMigrationNeededError();
     throw error;
   }
@@ -193,6 +203,7 @@ function mapFinding(row: FindingRow): DamageFinding {
     costReferenceKey: row.cost_reference_key ?? null,
     estimatedSize: row.estimated_size ?? null,
     repairPlan: row.repair_plan && typeof row.repair_plan === "object" ? row.repair_plan : null,
+    costEstimate: row.cost_estimate && typeof row.cost_estimate === "object" ? row.cost_estimate : null,
     createdAt: row.created_at,
   };
 }

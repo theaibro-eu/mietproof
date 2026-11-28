@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { LetterPreview } from "@/components/settlement/LetterPreview";
 import { SavingsSummary } from "@/components/settlement/SavingsSummary";
 import { ZeitwertRow } from "@/components/settlement/ZeitwertRow";
+import { PdfDownloadLoader } from "@/components/pdf/PdfDownloadLoader";
 import { AI_DISCLAIMER, computeBreakdown, type BreakdownPatch } from "@/components/review/RepairBreakdown";
 import { getApartment } from "@/lib/db/apartments";
 import { getEntries } from "@/lib/db/inspections";
@@ -158,7 +159,7 @@ export function SettlementScreen() {
       const prose = (await res.json()) as { de: { intro: string; closing: string }; en: { intro: string; closing: string }; error?: string };
       if (!res.ok) throw new Error(prose.error ?? "Could not create the letter.");
       const own = responses.filter((r) => r.claimId === latest.id);
-      const parties = { tenantName: apartment.tenantLabel, landlordName: apartment.landlordName };
+      const parties = { tenantName: apartment.tenantLabel };
       const disputes = role === "tenant" ? own.filter((r) => r.response === "disputed").map((r) => ({ line: latest.lines.find((l) => l.entryId === r.lineKey), r })) : [];
       const extra = (lang: "de" | "en") => disputes.length === 0 ? "" : [
         "", lang === "de" ? "Bestrittene Positionen:" : "Disputed items:",
@@ -185,8 +186,11 @@ export function SettlementScreen() {
   return (
     <main className="page-shell wizard-shell">
       <p className="section-kicker">SETTLEMENT · {isLandlord ? "LANDLORD" : "TENANT"}</p>
-      <h1 className="page-title">{isLandlord ? "Prepare claim" : "Review the claim"}</h1>
-      <p className="subtle">Tenant: {apartment.tenantLabel ?? "—"} · Landlord: {apartment.landlordName ?? "—"}</p>
+      <div className="page-header-row">
+        <h1 className="page-title">{isLandlord ? "Prepare claim" : "Review the claim"}</h1>
+        <PdfDownloadLoader apartmentId={id} scope="full" compact />
+      </div>
+      <p className="subtle">Tenant: {apartment.tenantLabel ?? "—"} · Landlord</p>
       <p className="subtle">MietProof applies depreciation (Zeitwert): an item that has used part of its lifespan is only worth the remaining part. All amounts are entered by the landlord and calculated by code, never by AI.</p>
       {latest && <p className="notice">Claim v{latest.version} sent {new Date(latest.sentAt).toLocaleString("de-AT")}{previous ? ` · Changed on ${new Date(latest.sentAt).toLocaleDateString("de-AT")}` : ""}</p>}
       <SavingsSummary role={role} totals={totals} />

@@ -6,10 +6,11 @@ import { getEntries } from "@/lib/db/inspections";
 import { handoverSignature, isDocumented } from "@/lib/engine/handoverSignature";
 import { normalizeStoredReport } from "@/lib/engine/mergeRules";
 import { onHandoverChanged } from "@/lib/session/handoverEvents";
-import type { MergedReport } from "@/types/mietproof";
+import type { Apartment, MergedReport } from "@/types/mietproof";
 
 export interface CombinedReportState {
   apartmentId: string | null;
+  mode: Apartment["mode"] | null;
   report: MergedReport | null;
   applicable: boolean;
   updating: boolean;
@@ -19,7 +20,7 @@ export interface CombinedReportState {
 
 const DEBOUNCE_MS = 3000;
 const POLL_MS = 10000;
-const initial: CombinedReportState = { apartmentId: null, report: null, applicable: false, updating: false, stale: false, error: "" };
+const initial: CombinedReportState = { apartmentId: null, mode: null, report: null, applicable: false, updating: false, stale: false, error: "" };
 let state = initial;
 const listeners = new Set<() => void>();
 
@@ -67,15 +68,15 @@ export function useCombinedReportController(apartmentId: string | null) {
       try {
         const apt = await getApartment(apartmentId as string);
         if (!active) return;
-        const applicable = apt.mode === "shared" && Boolean(apt.moveInLockedAt);
-        if (!applicable) { set({ applicable: false, report: null, stale: false }); return; }
+        const applicable = apt.mode === "shared" && Boolean(apt.moveInLockedAt) && !apt.tenantConfirmedAt;
+        if (!applicable) { set({ mode: apt.mode, applicable: false, report: null, stale: false }); return; }
         const [landlord, tenant] = await Promise.all([getEntries(apt.id, "move_in", "landlord"), getEntries(apt.id, "move_in", "tenant")]);
         if (!active) return;
         const report = normalizeStoredReport(apt.mergedReport);
         const hasTenantEvidence = tenant.some(isDocumented);
         const signature = await handoverSignature(landlord, tenant);
         const stale = hasTenantEvidence && report?.sourceSignature !== signature;
-        set({ applicable: true, report: state.updating ? state.report : report, stale });
+        set({ mode: apt.mode, applicable: true, report: state.updating ? state.report : report, stale });
         if (stale && signature !== lastAttempt) {
           if (timer) window.clearTimeout(timer);
           timer = window.setTimeout(() => void runMerge(signature), immediate ? 0 : DEBOUNCE_MS);

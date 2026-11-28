@@ -85,11 +85,6 @@ export async function listByOwner(username: string): Promise<Apartment[]> {
   return (data as ApartmentRow[]).map(mapApartment);
 }
 
-export async function confirmAsTenant(id: string): Promise<void> {
-  const { error } = await getSupabaseClient().from("apartments").update({ tenant_confirmed_at: new Date().toISOString() }).eq("id", id);
-  if (error) throw error;
-}
-
 export async function saveMergedReport(id: string, report: MergedReport): Promise<void> {
   const { error } = await getSupabaseClient().from("apartments").update({ merged_report: report }).eq("id", id);
   if (error) throw error;

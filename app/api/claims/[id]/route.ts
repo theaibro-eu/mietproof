@@ -1,13 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { atRates } from "@/data/atRates";
 import { austrianLifespans } from "@/data/austrianLifespans";
 import { breakdownFor, breakdownToLine } from "@/lib/costing";
 import { canonicalJson } from "@/lib/engine/canonicalJson";
 import { sha256Hex } from "@/lib/engine/hash";
 import { totals as sumTotals } from "@/lib/engine/zeitwert";
-import type { ClaimLine, ClaimResponse, ClaimSnapshot, PropertyDetails, RepairPlan } from "@/types/mietproof";
+import type { ClaimLine, ClaimResponse, ClaimSnapshot, PropertyDetails, RepairCostEstimate, RepairPlan } from "@/types/mietproof";
 
 const idSchema = z.string().uuid();
 const sendSchema = z.object({ findingIds: z.array(z.string().uuid()).min(1).max(200) });
@@ -111,12 +110,13 @@ export async function POST(request: Request, { params }: Context) {
       const breakdown = breakdownFor({
         classification: "NEW_DAMAGE",
         repairPlan: (f.repair_plan as RepairPlan | null) ?? null,
+        costEstimate: (f.cost_estimate as RepairCostEstimate | null) ?? null,
         quoteEur: f.quote_eur == null ? null : Number(f.quote_eur),
         ageYears: f.age_years == null ? null : Number(f.age_years),
         lifespanKey: (f.lifespan_key as string | null) ?? null,
         itemCategory: (f.item_category as string | null) ?? null,
         customLifespanYears: f.custom_lifespan_years == null ? null : Number(f.custom_lifespan_years),
-      }, { rates: atRates, lifespans: austrianLifespans, itemYears });
+      }, { lifespans: austrianLifespans, itemYears });
       const line = breakdownToLine(findingId, label, breakdown);
       if (!line || !breakdown.cost) {
         return NextResponse.json({ error: `"${label}": enter a quote, the item age and the lifespan before sending.` }, { status: 409 });

@@ -1,7 +1,7 @@
 import { isValidLaborHours } from "@/lib/costing";
 import type { RepairPlan } from "@/types/mietproof";
 
-const TRADES = ["painter", "plumber", "carpenter", "flooring", "cleaning", "other"] as const;
+const TRADES = ["painter", "plumber", "carpenter", "electrician", "flooring", "cleaning", "other"] as const;
 const UNITS = ["m2", "m", "piece", "hour"] as const;
 
 const strings = (value: unknown, max = 12) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.trim().length > 0).map((v) => v.trim().slice(0, 200)).slice(0, max) : []);

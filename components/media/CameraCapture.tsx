@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { GuidedCamera } from "@/components/media/GuidedCamera";
+import { CameraModal } from "@/components/media/CameraModal";
 import { RetakeNotice } from "@/components/media/RetakeNotice";
 import { preparePhoto } from "@/lib/media/preparePhoto";
 import type { UploadedFile } from "@/lib/media/upload";
@@ -22,8 +22,8 @@ interface CameraCaptureProps {
 export function CameraCapture({ apartmentId, phase, room, itemKey, readOnly, hasPhotos, matchPhotoUrl, label = "", onUploaded }: CameraCaptureProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [guided, setGuided] = useState(false);
-  const closeGuided = useCallback(() => setGuided(false), []);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const closeCamera = useCallback(() => setCameraOpen(false), []);
 
   async function handle(file: Blob | undefined) {
     if (!file) return;
@@ -55,21 +55,15 @@ export function CameraCapture({ apartmentId, phase, room, itemKey, readOnly, has
         </figure>
       )}
       <div className="media-buttons">
-        {matchPhotoUrl && (
-          <button className={`primary-button${disabled ? " is-disabled" : ""}`} type="button" disabled={disabled} onClick={() => setGuided(true)}>
-            📷 Camera with Move-In guide
-          </button>
-        )}
-        <label className={`${matchPhotoUrl ? "secondary-button" : "primary-button"}${disabled ? " is-disabled" : ""}`}>
+        <button className={`primary-button${disabled ? " is-disabled" : ""}`} type="button" disabled={disabled} onClick={() => setCameraOpen(true)}>
           {busy ? "Checking and saving…" : hasPhotos ? "📷 Add another angle" : "📷 Take photo"}
-          <input className="visually-hidden" type="file" accept="image/*" capture="environment" disabled={disabled} onChange={onChange} />
-        </label>
+        </button>
         <label className={`secondary-button${disabled ? " is-disabled" : ""}`}>
           ⇪ Upload photo
           <input className="visually-hidden" type="file" accept="image/*" disabled={disabled} onChange={onChange} />
         </label>
       </div>
-      {guided && matchPhotoUrl && <GuidedCamera overlayUrl={matchPhotoUrl} label={label} onCapture={handle} onClose={closeGuided} />}
+      {cameraOpen && <CameraModal overlayUrl={matchPhotoUrl} label={label} onCapture={handle} onClose={closeCamera} />}
       {message && <RetakeNotice message={message} />}
     </div>
   );

@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { CodeChip } from "@/components/shell/CodeChip";
+import { PdfDownloadLoader } from "@/components/pdf/PdfDownloadLoader";
 import { publishCombinedReport, useCombinedReport } from "@/components/shell/combinedReport";
 import { useAuthor } from "@/components/shell/useAuthor";
-import { confirmAsTenant, getApartment } from "@/lib/db/apartments";
+import { getApartment } from "@/lib/db/apartments";
 import { getEntries } from "@/lib/db/inspections";
 import { formatCounts, normalizeStoredReport } from "@/lib/engine/mergeRules";
 import { checklistFor, getRooms, itemLabel } from "@/lib/engine/propertyLayout";
 import { setActiveApartmentId } from "@/lib/session/activeApartment";
+import { roleHeaders } from "@/lib/session/role";
 import type { Apartment, Entry, MergedReport, MergeStatus } from "@/types/mietproof";
 
 const STATUS: Record<MergeStatus, { label: string; tone: string }> = {
@@ -46,8 +48,19 @@ export function SharedWorkspace() {
   }, [id, reloadKey]);
 
   async function confirm() {
+    if (!window.confirm("Approve the landlord’s Move-In report as final? You cannot add your own Move-In photos afterwards.")) return;
     setBusy("confirm");
-    try { await confirmAsTenant(id); setReloadKey((k) => k + 1); } catch (e) { setError(e instanceof Error ? e.message : "Could not confirm."); } finally { setBusy(""); }
+    setError("");
+    try {
+      const res = await fetch(`/api/move-in/${id}/approve`, { method: "POST", headers: roleHeaders() });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Could not approve.");
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not approve.");
+    } finally {
+      setBusy("");
+    }
   }
 
   async function merge() {
@@ -77,18 +90,22 @@ export function SharedWorkspace() {
   const report = live.apartmentId === id && live.report ? live.report : merged;
   const updating = busy === "merge" || (live.apartmentId === id && live.updating);
   const counts = report?.counts;
+  const approved = Boolean(apartment.tenantConfirmedAt);
 
   return (
     <main className="page-shell">
       <p className="section-kicker">SHARED HANDOVER{apartment.tenantLabel ? ` · ${apartment.tenantLabel.toUpperCase()}` : ""}</p>
-      {apartment.moveInLockedAt && <p className="subtle">Tenant: {apartment.tenantLabel ?? "Tenant"} · Landlord: {apartment.landlordName ?? "Landlord"}</p>}
-      <h1 className="page-title">Move-In report</h1>
+      {apartment.moveInLockedAt && <p className="subtle">Tenant: {apartment.tenantLabel ?? "Tenant"} · Landlord</p>}
+      <div className="page-header-row">
+        <h1 className="page-title">Move-In report</h1>
+        {ready && <PdfDownloadLoader apartmentId={id} scope="shared" compact />}
+      </div>
       <p className="subtle">{apartment.label}{apartment.unitNumber ? ` · Top ${apartment.unitNumber}` : ""}{apartment.roomNumber ? ` · Room ${apartment.roomNumber}` : ""}{apartment.address ? ` · ${apartment.address}` : ""}</p>
       {error && <p className="notice notice-warning" role="alert">{error}</p>}
 
       {!isTenant && apartment.inviteCode && (
         <section className="property-card">
-          <div><h2>Invite code for your tenant</h2><p>{apartment.tenantConfirmedAt ? `Tenant confirmed on ${new Date(apartment.tenantConfirmedAt).toLocaleString("de-AT")}.` : "The tenant has not confirmed yet."}</p></div>
+          <div><h2>Invite code for your tenant</h2><p>{apartment.tenantConfirmedAt ? `The tenant approved your Move-In report on ${new Date(apartment.tenantConfirmedAt).toLocaleString("de-AT")}. It is now the final Move-In record.` : "The tenant has not approved yet."}</p></div>
           <CodeChip code={apartment.inviteCode} big />
         </section>
       )}
@@ -99,20 +116,22 @@ export function SharedWorkspace() {
         <>
           {isTenant && (
             <section className="ai-panel">
-              {apartment.tenantConfirmedAt ? (
-                <p className="notice">You confirmed this report on {new Date(apartment.tenantConfirmedAt).toLocaleString("de-AT")}.</p>
+              {approved ? (
+                <p className="notice notice-success" role="status">You have approved the landlord’s Move-In report{apartment.tenantConfirmedAt ? ` (${new Date(apartment.tenantConfirmedAt).toLocaleString("de-AT")})` : ""}. It is the final Move-In record, so Move-In photos can no longer be added.</p>
               ) : (
                 <>
                   <h2>Does this match what you see?</h2>
                   <p className="subtle">Adding photos is optional. If something is missing or wrong, add your own photos or video.</p>
-                  <button className="primary-button full-width" type="button" disabled={busy === "confirm"} onClick={() => void confirm()}>{busy === "confirm" ? "Confirming…" : "✓ Everything is correct – confirm"}</button>
+                  <button className="primary-button full-width" type="button" disabled={busy === "confirm"} onClick={() => void confirm()}>{busy === "confirm" ? "Approving…" : "✓ Everything is correct – approve"}</button>
+                  <Link className="secondary-button full-width" href={`/apartment/${id}/move_in`}>+ Add my own photos or video</Link>
                 </>
               )}
-              <Link className="secondary-button full-width" href={`/apartment/${id}/move_in`}>+ Add my own photos or video</Link>
             </section>
           )}
 
-          {tenantPhotos > 0 && (
+          {!isTenant && approved && <p className="notice notice-success" role="status">The tenant approved your Move-In report. It is the final Move-In record.</p>}
+
+          {tenantPhotos > 0 && !approved && (
             <section className="ai-panel">
               <h2>Combined report</h2>
               <p className="subtle">The tenant added {tenantPhotos} photo{tenantPhotos === 1 ? "" : "s"} (Report 2). The combined report updates automatically when either of you adds or deletes a photo.</p>

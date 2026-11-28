@@ -1,56 +1,85 @@
 import { describe, expect, it } from "vitest";
-import { sourcedRates, type RateRow } from "@/data/atRates";
 import { austrianLifespans } from "@/data/austrianLifespans";
+import { anfahrtBenchmark, austrianBenchmarks, benchmarkFor } from "@/lib/austrianBenchmarks";
 import {
-  ageFromYear, breakdownFor, chooseCost, depositDeduction, estimateCost, isValidLaborHours, lifespanYearsFor,
-  remainingDeposit, totalDeduction, type RepairPlan,
+  ageFromYear, benchmarkEstimate, breakdownFor, chooseCost, costTotals, depositDeduction, isValidLaborHours, lifespanYearsFor,
+  remainingDeposit, resolveEstimate, totalDeduction, webValuesRejection, type RepairPlan, type WebCostValues,
 } from "@/lib/costing";
 
-const row: RateRow = {
-  trade: "painter", hourly_rate_eur_min: 50, hourly_rate_eur_max: 70, callout_eur: 40,
-  material_unit: "m2", material_cost_per_unit_min: 2, material_cost_per_unit_max: 4,
-  source_name: "Test source", source_url: "https://example.org/rates", source_date: "2026-01-15",
-};
 const plan: RepairPlan = { whatIsRequired: ["Fill crack", "Repaint"], materialsNeeded: ["Filler", "Paint"], trade: "painter", estimatedLaborHours: 2, quantity: 5, unit: "m2" };
+const web: WebCostValues = { trade: "painter", labor_hours: 2, hourly_rate_eur: 60, callout_fee_eur: 50, materials_cost_eur: 30, materials_list: ["Filler", "Paint"], diy_cost_eur: 30 };
+const link = [{ uri: "https://example.at/maler-preise", title: "Maler Preise" }];
+const now = new Date("2026-06-01T00:00:00Z");
 
-describe("rate table", () => {
-  it("rejects rows without a real source", () => {
-    expect(sourcedRates([row])).toHaveLength(1);
-    expect(sourcedRates([{ ...row, source_url: "" }])).toHaveLength(0);
-    expect(sourcedRates([{ ...row, source_name: " " }])).toHaveLength(0);
-    expect(sourcedRates([{ ...row, source_date: "recently" }])).toHaveLength(0);
-    expect(sourcedRates([{ ...row, hourly_rate_eur_max: 10 }])).toHaveLength(0);
+describe("Austrian benchmarks", () => {
+  it("maps trades to the given unverified values", () => {
+    expect(benchmarkFor("painter")?.hourly).toEqual({ min: 45, max: 85, median: 62 });
+    expect(benchmarkFor("carpenter")?.hourly).toEqual({ min: 55, max: 105, median: 78 });
+    expect(benchmarkFor("plumber")?.hourly).toEqual({ min: 58, max: 138, median: 90 });
+    expect(benchmarkFor("electrician")?.hourly).toEqual({ min: 93, max: 158, median: 125 });
+    expect(benchmarkFor("flooring")?.hourly).toBeNull();
+    expect(benchmarkFor("cleaning")?.hourly).toBeNull();
+    expect(benchmarkFor("other")).toBeNull();
+    expect([anfahrtBenchmark.min, anfahrtBenchmark.max]).toEqual([35, 115]);
+    expect(Object.values(austrianBenchmarks).every((b) => b.verified === false)).toBe(true);
   });
 });
 
-describe("estimateCost", () => {
-  it("pro = callout + hours × rate + quantity × material; diy = materials", () => {
-    const e = estimateCost(plan, [row]);
-    expect(e?.diy).toEqual([10, 20]);
-    expect(e?.pro).toEqual([40 + 100 + 10, 40 + 140 + 20]);
-  });
-  it("returns null when the trade has no sourced row", () => {
-    expect(estimateCost({ ...plan, trade: "plumber" }, [row])).toBeNull();
-    expect(estimateCost(plan, [{ ...row, source_url: "" }])).toBeNull();
+describe("cost totals", () => {
+  it("pro = callout + hours × hourly(min/max) + materials; DIY = materials only", () => {
+    const e = costTotals(resolveEstimate({ trade: "painter", laborHours: 2, web, sources: link, now })!);
+    expect(e?.pro).toEqual([200, 200]);
+    expect(e?.diy).toEqual([30, 30]);
+    const b = costTotals(benchmarkEstimate("painter", 2, "", now)!);
+    expect(b?.pro).toEqual([75 + 90, 75 + 170]);
+    expect(b?.diy).toEqual([0, 0]);
   });
   it("rejects labor hours outside 0.25–40", () => {
     expect(isValidLaborHours(0.25)).toBe(true);
     expect(isValidLaborHours(40)).toBe(true);
     expect(isValidLaborHours(0.1)).toBe(false);
     expect(isValidLaborHours(41)).toBe(false);
-    expect(estimateCost({ ...plan, estimatedLaborHours: 80 }, [row])).toBeNull();
+    expect(benchmarkEstimate("painter", 80)).toBeNull();
+  });
+});
+
+describe("web value validation and fallback", () => {
+  it("accepts web values with a source and in-range hourly and call-out", () => {
+    expect(webValuesRejection("painter", web, link)).toBeNull();
+    const e = resolveEstimate({ trade: "painter", laborHours: 2, web, sources: link, now });
+    expect(e?.origin).toBe("web");
+    expect(e?.sources).toEqual(link);
+  });
+  it("falls back to the benchmark without a source link", () => {
+    expect(webValuesRejection("painter", web, [])).toMatch(/source/);
+    expect(resolveEstimate({ trade: "painter", laborHours: 2, web, sources: [{ uri: "not a url", title: "x" }], now })?.origin).toBe("benchmark");
+  });
+  it("allows ±25% around the benchmark range, no more", () => {
+    expect(webValuesRejection("painter", { ...web, hourly_rate_eur: 45 * 0.75 }, link)).toBeNull();
+    expect(webValuesRejection("painter", { ...web, hourly_rate_eur: 85 * 1.25 }, link)).toBeNull();
+    expect(webValuesRejection("painter", { ...web, hourly_rate_eur: 85 * 1.26 }, link)).toMatch(/hourly/);
+    expect(webValuesRejection("painter", { ...web, hourly_rate_eur: 0 }, link)).toMatch(/hourly/);
+    expect(webValuesRejection("painter", { ...web, callout_fee_eur: 200 }, link)).toMatch(/call-out/);
+  });
+  it("uses the benchmark when the web step failed, and nothing for trades without a benchmark", () => {
+    const e = resolveEstimate({ trade: "electrician", laborHours: 1, web: null, sources: [], now });
+    expect(e?.origin).toBe("benchmark");
+    expect(e?.hourlyEur).toEqual([93, 158]);
+    expect(e?.calloutEur).toBe(anfahrtBenchmark.median);
+    expect(resolveEstimate({ trade: "flooring", laborHours: 2, web, sources: link, now })).toBeNull();
   });
 });
 
 describe("chooseCost", () => {
-  const estimate = estimateCost(plan, [row]);
+  const estimate = costTotals(benchmarkEstimate("painter", 2, "", now)!);
   it("prefers the user's quote", () => {
-    expect(chooseCost(200, estimate)).toEqual({ range: [200, 200], kind: "quote", label: "Quote", sourceUrl: null });
+    expect(chooseCost(200, estimate)).toEqual({ range: [200, 200], kind: "quote", origin: "quote", label: "Quote", sourceUrl: null });
   });
-  it("falls back to the cited estimate", () => {
-    const c = chooseCost(null, estimate);
-    expect(c?.kind).toBe("estimate");
-    expect(c?.label).toBe("Estimate (Test source, 2026-01-15)");
+  it("labels benchmark and web origins", () => {
+    expect(chooseCost(null, estimate)?.label).toBe("Unverified benchmark");
+    const w = chooseCost(null, costTotals(resolveEstimate({ trade: "painter", laborHours: 2, web, sources: link, now })!));
+    expect(w?.origin).toBe("web");
+    expect(w?.sourceUrl).toBe(link[0].uri);
   });
   it("returns null with neither", () => expect(chooseCost(null, null)).toBeNull());
 });
@@ -72,9 +101,9 @@ describe("depositDeduction", () => {
     expect(d.steps[0]).toBe("€200 × (1 − 3/10) = €140");
   });
   it("uses the upper bound of an estimate range as fair maximum", () => {
-    const d = depositDeduction({ classification: "new_damage", cost: chooseCost(null, estimateCost(plan, [row])), ageYears: 5, lifespanYears: 10 });
-    expect(d.range).toEqual([75, 100]);
-    expect(d.fairMax).toBe(100);
+    const d = depositDeduction({ classification: "new_damage", cost: chooseCost(null, costTotals(benchmarkEstimate("painter", 2, "", now)!)), ageYears: 5, lifespanYears: 10 });
+    expect(d.range).toEqual([82.5, 122.5]);
+    expect(d.fairMax).toBe(122.5);
   });
   it("never goes below €0 when the lifespan is exceeded", () => {
     expect(depositDeduction({ classification: "new_damage", cost: quote, ageYears: 12, lifespanYears: 10 }).range).toEqual([0, 0]);
@@ -113,24 +142,30 @@ describe("helpers", () => {
 
 describe("breakdownFor (wardrobe crack scenario)", () => {
   const base = { classification: "NORMAL_WEAR" as const, repairPlan: plan, quoteEur: null, ageYears: null, lifespanKey: "floor_user", itemCategory: "other", customLifespanYears: 10 };
-  const ctx = { rates: [row], lifespans: austrianLifespans };
+  const ctx = { lifespans: austrianLifespans, now };
 
   it("normal wear → €0 even when a cost exists", () => {
     expect(breakdownFor(base, ctx).deduction.range).toEqual([0, 0]);
   });
-  it("change to new damage, age 3, lifespan 10 → Zeitwert from the estimate range", () => {
+  it("change to new damage, age 3, lifespan 10 → Zeitwert from the benchmark range", () => {
     const b = breakdownFor({ ...base, classification: "NEW_DAMAGE", ageYears: 3 }, ctx);
-    expect(b.cost?.kind).toBe("estimate");
-    expect(b.deduction.range).toEqual([105, 140]);
-    expect(b.deduction.steps[0]).toBe("€150–€200 × (1 − 3/10) = €105–€140");
+    expect(b.cost?.origin).toBe("benchmark");
+    expect(b.deduction.range).toEqual([115.5, 171.5]);
+    expect(b.deduction.steps[0]).toBe("€165–€245 × (1 − 3/10) = €115.50–€171.50");
+  });
+  it("a stored web estimate is used when present", () => {
+    const costEstimate = resolveEstimate({ trade: "painter", laborHours: 2, web, sources: link, now });
+    const b = breakdownFor({ ...base, classification: "NEW_DAMAGE", ageYears: 3, costEstimate }, ctx);
+    expect(b.cost?.origin).toBe("web");
+    expect(b.deduction.range).toEqual([140, 140]);
   });
   it("a quote replaces the estimate", () => {
     const b = breakdownFor({ ...base, classification: "NEW_DAMAGE", ageYears: 3, quoteEur: 200 }, ctx);
     expect(b.cost?.label).toBe("Quote");
     expect(b.deduction.steps[0]).toBe("€200 × (1 − 3/10) = €140");
   });
-  it("without a sourced rate the user is asked for a quote", () => {
-    expect(breakdownFor({ ...base, classification: "NEW_DAMAGE", ageYears: 3 }, { ...ctx, rates: [] }).deduction.needs).toBe("cost");
+  it("without a benchmark for the trade the user is asked for a quote", () => {
+    expect(breakdownFor({ ...base, classification: "NEW_DAMAGE", ageYears: 3, repairPlan: { ...plan, trade: "flooring" } }, ctx).deduction.needs).toBe("cost");
   });
   it("pre-fills the age from Property setup and lets the user override it", () => {
     const withYears = { ...ctx, itemYears: { wall_paint: 2023 }, now: new Date("2026-06-01") };

@@ -11,7 +11,7 @@ export function buildLetter(
   lines: ZeitwertLine[],
   totals: { demandEur: number; maxFairEur: number; savedEur: number },
   claimDeadline: string | null,
-  parties: { tenantName: string | null; landlordName: string | null },
+  parties: { tenantName: string | null },
 ): string {
   const t = legalText[lang];
   const de = lang === "de";
@@ -30,7 +30,7 @@ export function buildLetter(
   const deadline = claimDeadline ? (de ? `Frist gemäß § 1111 ABGB: ${claimDeadline}` : `Deadline under § 1111 ABGB: ${claimDeadline}`) : "";
   const names = [
     parties.tenantName ? `${de ? "Mieter" : "Tenant"}: ${parties.tenantName}` : "",
-    parties.landlordName ? `${de ? "Vermieter" : "Landlord"}: ${parties.landlordName}` : "",
+    de ? "Vermieter" : "Landlord",
   ].filter(Boolean);
 
   return [

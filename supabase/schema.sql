@@ -137,3 +137,5 @@ create policy "demo read media" on storage.objects for select to anon using (buc
 create policy "demo upload media" on storage.objects for insert to anon with check (bucket_id = 'media');
 
 -- Tenant demo accounts and their login functions: run supabase/migrations/003_roles_codes_accounts.sql next.
+-- Workflow guards, approval hash, NO_MOVE_IN_BASELINE and cost estimates: run supabase/migrations/010_workflow_guards.sql.
+-- Landlord/tenant chat: run supabase/migrations/011_handover_messages.sql.

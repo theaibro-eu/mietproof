@@ -3,18 +3,17 @@
 import { useState } from "react";
 import { lockPhase } from "@/lib/db/apartments";
 import { phaseHash } from "@/lib/engine/hash";
-import type { Entry, MetersKeys, Phase } from "@/types/mietproof";
+import type { Entry, Phase } from "@/types/mietproof";
 
 interface LockButtonProps {
   apartmentId: string;
   phase: Phase;
   entries: Entry[];
-  metersKeys: MetersKeys | null;
   disabled: boolean;
   onLocked: (hash: string) => void;
 }
 
-export function LockButton({ apartmentId, phase, entries, metersKeys, disabled, onLocked }: LockButtonProps) {
+export function LockButton({ apartmentId, phase, entries, disabled, onLocked }: LockButtonProps) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,7 +24,7 @@ export function LockButton({ apartmentId, phase, entries, metersKeys, disabled, 
     setError("");
     try {
       const lockedAt = new Date().toISOString();
-      const hash = await phaseHash(apartmentId, phase, entries, metersKeys, lockedAt);
+      const hash = await phaseHash(apartmentId, phase, entries, null, lockedAt);
       await lockPhase(apartmentId, phase, hash, lockedAt);
       setConfirming(false);
       onLocked(hash);

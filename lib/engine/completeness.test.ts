@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultChecklist } from "@/data/defaultChecklist";
 import { checkCompleteness } from "@/lib/engine/completeness";
-import type { Entry, MetersKeys } from "@/types/mietproof";
-
-const baseMeters: MetersKeys = {
-  apartmentId: "apt-1",
-  phase: "move_in",
-  keysCount: 2,
-  keysConfirmed: true,
-};
+import type { Entry } from "@/types/mietproof";
 
 function entry(room: string, itemKey: string, photoUrl: string | null, checkOk: boolean | null): Entry {
   return {
@@ -42,19 +35,12 @@ function entry(room: string, itemKey: string, photoUrl: string | null, checkOk: 
 
 describe("checkCompleteness", () => {
   it("reports a missing photo", () => {
-    const issues = checkCompleteness("move_in", defaultChecklist.slice(0, 1), [], baseMeters);
+    const issues = checkCompleteness("move_in", defaultChecklist.slice(0, 1), []);
     expect(issues.some((issue) => issue.room === "kitchen" && issue.itemKey === "overview")).toBe(true);
   });
 
-  it("blocks locking while the key count is empty or 0", () => {
-    expect(checkCompleteness("move_in", [], [], { ...baseMeters, keysCount: null }).map((i) => i.itemKey)).toEqual(["keys"]);
-    expect(checkCompleteness("move_in", [], [], { ...baseMeters, keysCount: 0 }).map((i) => i.itemKey)).toEqual(["keys"]);
-    expect(checkCompleteness("move_in", [], [], { ...baseMeters, keysCount: 1 })).toEqual([]);
-  });
-
-  it("only requires keys confirmation in addition to general room photos", () => {
-    const issues = checkCompleteness("move_in", [], [], { ...baseMeters, keysConfirmed: false });
-    expect(issues.map((issue) => issue.itemKey)).toEqual(["keys"]);
+  it("does not require keys to lock Move-In", () => {
+    expect(checkCompleteness("move_in", [], [])).toEqual([]);
   });
 
   it("returns no issues when every required field is present", () => {
@@ -65,12 +51,12 @@ describe("checkCompleteness", () => {
       item.kind === "check" ? null : "https://example.test/photo.jpg",
       item.kind === "photo" ? null : true,
     ));
-    expect(checkCompleteness("move_in", [kitchen], entries, baseMeters)).toEqual([]);
+    expect(checkCompleteness("move_in", [kitchen], entries)).toEqual([]);
   });
 
   it("does not block Move-Out on an AI classification", () => {
     const moveOutEntry = { ...entry("kitchen", "overview", "https://example.test/photo.jpg", null), phase: "move_out" as const };
-    const issues = checkCompleteness("move_out", [], [moveOutEntry], { ...baseMeters, phase: "move_out" });
+    const issues = checkCompleteness("move_out", [], [moveOutEntry]);
     expect(issues).toEqual([]);
   });
 });

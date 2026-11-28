@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const LIFESPAN_KEYS = ["washbasin", "interior_door", "wall_paint", "laminate", "parquet_solid", "stove_oven", "fridge", "dishwasher", "floor_user"] as const;
 
-export const classificationSchema = z.enum(["PRE_EXISTING", "NORMAL_WEAR", "NEW_DAMAGE"]);
+export const classificationSchema = z.enum(["PRE_EXISTING", "NORMAL_WEAR", "NEW_DAMAGE", "NO_MOVE_IN_BASELINE"]);
 export const findingCategorySchema = z.enum(["CRACK", "HOLE", "SCRATCH", "STAIN", "BURN", "WATER_DAMAGE", "BROKEN_FIXTURE", "MISSING_FIXTURE", "PAINT_DAMAGE", "OTHER"]);
 export const findingSurfaceSchema = z.enum(["wall", "ceiling", "floor", "door", "window", "cabinet", "furniture_inventory", "sanitary", "appliance", "other"]);
 
@@ -30,7 +30,7 @@ export const diffDamageSchema = z.object({
 });
 
 export const ITEM_CATEGORIES = [...LIFESPAN_KEYS, "other"] as const;
-export const TRADES = ["painter", "plumber", "carpenter", "flooring", "cleaning", "other"] as const;
+export const TRADES = ["painter", "plumber", "carpenter", "electrician", "flooring", "cleaning", "other"] as const;
 
 export const repairPlanSchema = z.object({
   what_is_required: z.array(z.string()),
@@ -49,7 +49,8 @@ export const moveOutDamageSchema = z.object({
   title: z.string(),
   location: z.string(),
   estimated_size: z.string(),
-  classification: z.enum(["normal_wear", "pre_existing", "new_damage"]),
+  classification: z.enum(["normal_wear", "pre_existing", "new_damage", "no_move_in_baseline"]),
+  move_in_reference_photo_id: z.string().nullish(),
   confidence: z.number(),
   severity: z.enum(["minor", "moderate", "severe"]),
   classification_reason: z.string(),
@@ -118,7 +119,8 @@ const MOVE_OUT_DAMAGE_JSON_SCHEMA = {
     title: { type: "string" },
     location: { type: "string" },
     estimated_size: { type: "string", description: "e.g. '25 cm long', 'about 0.5 m2'" },
-    classification: { type: "string", enum: ["normal_wear", "pre_existing", "new_damage"] },
+    classification: { type: "string", enum: ["normal_wear", "pre_existing", "new_damage", "no_move_in_baseline"] },
+    move_in_reference_photo_id: { type: ["string", "null"], description: "Id of the Move-In photo (IN1, IN2, ...) that shows this same area. null if no Move-In photo shows it." },
     confidence: { type: "number", minimum: 0, maximum: 100 },
     severity: { type: "string", enum: ["minor", "moderate", "severe"] },
     classification_reason: { type: "string", description: "One sentence." },
@@ -138,7 +140,7 @@ const MOVE_OUT_DAMAGE_JSON_SCHEMA = {
     category: { type: "string", enum: ["CRACK", "HOLE", "SCRATCH", "STAIN", "BURN", "WATER_DAMAGE", "BROKEN_FIXTURE", "MISSING_FIXTURE", "PAINT_DAMAGE", "OTHER"] },
     surface: { type: "string", enum: ["wall", "ceiling", "floor", "door", "window", "cabinet", "furniture_inventory", "sanitary", "appliance", "other"] },
   },
-  required: ["source_photo_id", "video_timestamp", "box_2d", "title", "location", "estimated_size", "classification", "confidence", "severity", "classification_reason", "repair_plan", "item_category", "category", "surface"],
+  required: ["source_photo_id", "video_timestamp", "box_2d", "title", "location", "estimated_size", "classification", "move_in_reference_photo_id", "confidence", "severity", "classification_reason", "repair_plan", "item_category", "category", "surface"],
 };
 
 export const DIFF_SCHEMA = {

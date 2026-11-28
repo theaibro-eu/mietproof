@@ -10,6 +10,7 @@ const damage = {
   location: "wardrobe side panel, left",
   estimated_size: "about 20 cm long",
   classification: "normal_wear",
+  move_in_reference_photo_id: "IN1",
   confidence: 72,
   severity: "minor",
   classification_reason: "Thin paint crack typical of normal use.",
@@ -28,7 +29,7 @@ describe("diffResultSchema", () => {
 
   it("rejects unknown classifications, trades and missing ids", () => {
     expect(diffResultSchema.safeParse(result({ ...damage, classification: "NEW_DAMAGE" })).success).toBe(false);
-    expect(diffResultSchema.safeParse(result({ ...damage, repair_plan: { ...damage.repair_plan, trade: "electrician" } })).success).toBe(false);
+    expect(diffResultSchema.safeParse(result({ ...damage, repair_plan: { ...damage.repair_plan, trade: "roofer" } })).success).toBe(false);
     const { source_photo_id: _omit, ...withoutId } = damage;
     void _omit;
     expect(diffResultSchema.safeParse(result(withoutId)).success).toBe(false);

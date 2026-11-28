@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { canonicalJson } from "@/lib/engine/canonicalJson";
+import { parseRole } from "@/lib/engine/guards";
 import { sha256Hex } from "@/lib/engine/hash";
 
 const idSchema = z.string().uuid();
@@ -15,9 +16,10 @@ function db() {
 }
 
 /** Tenant submits their Move-Out set: hash over photos, file hashes, findings and server time, then lock it. */
-export async function POST(_request: Request, { params }: Context) {
+export async function POST(request: Request, { params }: Context) {
   const parsed = idSchema.safeParse((await params).id);
   if (!parsed.success) return NextResponse.json({ error: "Invalid tenancy id." }, { status: 400 });
+  if (parseRole(request.headers.get("x-mietproof-role")) !== "tenant") return NextResponse.json({ error: "Only the tenant can submit the tenant’s Move-Out report." }, { status: 403 });
   try {
     const supabase = db();
     const { data: apt, error: aptError } = await supabase.from("apartments").select("move_in_locked_at, tenant_move_out_submitted_at, rooms").eq("id", parsed.data).maybeSingle();

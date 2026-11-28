@@ -8,6 +8,7 @@ import { getEntries } from "@/lib/db/inspections";
 import { checklistFor, getRooms, isSetupDone, roomStatus, slugify, type RoomStatus } from "@/lib/engine/propertyLayout";
 import { specificItemOptions } from "@/data/roomTemplates";
 import { authorForRole, primaryAuthor } from "@/lib/engine/roles";
+import { entryWriteError } from "@/lib/engine/guards";
 import { getRole } from "@/lib/session/role";
 import type { Apartment, Author, ChecklistItem, Entry, Phase } from "@/types/mietproof";
 import { WalkthroughCapture } from "@/components/media/WalkthroughCapture";
@@ -68,9 +69,12 @@ export function RoomWizard() {
     return <main className="page-shell"><p className="notice notice-warning">Lock Move-In before starting Move-Out.</p><a className="text-link" href={`/apartment/${id}`}>Back to overview</a></main>;
   }
 
-  const isLocked = isPrimary
-    ? (phase === "move_in" ? Boolean(apartment.moveInLockedAt) : Boolean(apartment.moveOutLockedAt))
-    : phase === "move_out" && Boolean(apartment.tenantMoveOutSubmittedAt);
+  const blocked = entryWriteError(apartment, phase, author);
+  if (phase === "move_out" && apartment.mode === "shared" && author === "landlord" && !apartment.tenantMoveOutSubmittedAt) {
+    return <main className="page-shell"><p className="notice notice-warning">Waiting for the tenant’s Move-Out report. You can review it and add your own evidence once the tenant submits it.</p><a className="text-link" href={`/apartment/${id}/move_out`}>Back to Move-Out</a></main>;
+  }
+
+  const isLocked = Boolean(blocked) || (isPrimary && (phase === "move_in" ? Boolean(apartment.moveInLockedAt) : Boolean(apartment.moveOutLockedAt)));
   const current = checklist[roomIndex];
   const currentPropertyRoom = current ? getRooms(apartment).find((room) => room.slug === current.slug) : undefined;
   const reviewHref = `/apartment/${id}/${phase}/review`;
@@ -128,8 +132,8 @@ export function RoomWizard() {
         })}
       </nav>
 
-      {isLocked && <p className="notice notice-success">This phase is locked and read-only.</p>}
-      {!isPrimary && <p className="notice">You are adding your own photos (Report 2). The other party’s report is not changed.</p>}
+      {isLocked && <p className="notice notice-success">{blocked ?? "This phase is locked and read-only."}</p>}
+      {!isPrimary && !isLocked && <p className="notice">You are adding your own photos (Report 2). The other party’s report is not changed.</p>}
 
       {current ? (
         <section className="wizard-panel">

@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { classificationLabels } from "@/components/review/DiffSuggestionCard";
 import { computeBreakdown, deductionBadge, RepairBreakdown, type BreakdownPatch } from "@/components/review/RepairBreakdown";
 import { cropDamage } from "@/lib/media/crop";
+import { NO_BASELINE_TEXT } from "@/lib/costing";
 import type { PendingFinding } from "@/lib/session/pendingSuggestions";
 import type { Classification, Severity } from "@/types/mietproof";
 
-const CLASS_TONE: Record<Classification, string> = { NEW_DAMAGE: "cls-new", NORMAL_WEAR: "cls-wear", PRE_EXISTING: "cls-pre" };
+const CLASS_TONE: Record<Classification, string> = { NEW_DAMAGE: "cls-new", NORMAL_WEAR: "cls-wear", PRE_EXISTING: "cls-pre", NO_MOVE_IN_BASELINE: "cls-nobase" };
 
 function DamageCrop({ finding, fallbackUrl }: { finding: PendingFinding; fallbackUrl: string | null }) {
   const source = finding.sourcePhotoUrl ?? fallbackUrl;
@@ -61,6 +62,7 @@ export function FindingSuggestionList({ findings, readOnly, activeId, fallbackPh
             </p>
             <h3>{finding.damageLabel ?? finding.category.replaceAll("_", " ").toLowerCase()}</h3>
             <p className="deduction-badge">{deductionBadge(breakdown)}</p>
+            {finding.classification === "NO_MOVE_IN_BASELINE" && <p className="no-baseline-badge" role="note">⚠ {NO_BASELINE_TEXT}</p>}
             {finding.locationDescription && <p><strong>Location:</strong> {finding.locationDescription}</p>}
             <label className="classification-select">Classification
               <select className="select" value={finding.classification} disabled={readOnly} onChange={(e) => onChangeClassification(finding, e.target.value as Classification)}>

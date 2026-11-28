@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { BeforeAfterPair } from "@/components/media/BeforeAfterPair";
 import { CompletenessBanner } from "@/components/review/CompletenessBanner";
-import { KeysConfirmation } from "@/components/review/KeysConfirmation";
 import { FindingSuggestionList } from "@/components/review/FindingSuggestionList";
 import { LockButton } from "@/components/review/LockButton";
+import { PdfDownloadLoader } from "@/components/pdf/PdfDownloadLoader";
 import { requestDiff } from "@/components/wizard/RoomStep";
 import { getApartment } from "@/lib/db/apartments";
-import { getEntries, getMetersKeys } from "@/lib/db/inspections";
+import { getEntries } from "@/lib/db/inspections";
 import { getFindingsForEntries, updateFinding } from "@/lib/db/findings";
 import { checkCompleteness } from "@/lib/engine/completeness";
 import { checklistFor, getRooms, hasPhoto, itemLabel, roomStatus } from "@/lib/engine/propertyLayout";
@@ -18,8 +18,9 @@ import { persistConfirmedFinding, toFindingPatch, type SettlementPatch } from "@
 import { markHandoverChanged } from "@/lib/session/handoverEvents";
 import { getRole } from "@/lib/session/role";
 import { useAuthor } from "@/components/shell/useAuthor";
+import { entryWriteError } from "@/lib/engine/guards";
 import { getPendingSuggestions, setPendingSuggestion, type PendingFinding, type PendingSuggestion } from "@/lib/session/pendingSuggestions";
-import type { Apartment, AuditFinding, Classification, DamageFinding, Entry, MetersKeys, Phase } from "@/types/mietproof";
+import type { Apartment, AuditFinding, Classification, DamageFinding, Entry, Phase } from "@/types/mietproof";
 
 interface PhotoCheck { room: string; itemKey: string; label: string; message: string }
 
@@ -30,7 +31,6 @@ export function ReviewScreen() {
   const [apartment, setApartment] = useState<Apartment | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [moveIn, setMoveIn] = useState<Entry[]>([]);
-  const [metersKeys, setMetersKeys] = useState<MetersKeys | null>(null);
   const [findings, setFindings] = useState<AuditFinding[]>([]);
   const [suggestions, setSuggestions] = useState<Record<string, PendingSuggestion>>({});
   const [savedFindings, setSavedFindings] = useState<Record<string, DamageFinding[]>>({});
@@ -45,7 +45,7 @@ export function ReviewScreen() {
     let active = true;
     void getApartment(id).then(async (apt) => {
       const by = authorForRole(apt, getRole());
-      const [loaded, meters, inEntries] = await Promise.all([getEntries(id, phase, by), getMetersKeys(id, phase), phase === "move_out" ? getEntries(id, "move_in", primaryAuthor(apt)) : Promise.resolve([])]);
+      const [loaded, inEntries] = await Promise.all([getEntries(id, phase, by), phase === "move_out" ? getEntries(id, "move_in", primaryAuthor(apt)) : Promise.resolve([])]);
       const allFindings = await getFindingsForEntries(loaded.map((e) => e.id));
       const saved: Record<string, DamageFinding[]> = {};
       for (const f of allFindings) {
@@ -55,7 +55,6 @@ export function ReviewScreen() {
       if (!active) return;
       setApartment(apt);
       setEntries(loaded);
-      setMetersKeys(meters);
       setMoveIn(inEntries);
       setSuggestions(getPendingSuggestions(id));
       setSavedFindings(saved);
@@ -71,8 +70,10 @@ export function ReviewScreen() {
 
   const rooms = getRooms(apartment);
   const checklist = checklistFor(rooms);
-  const issues = checkCompleteness(phase, checklist, entries, metersKeys, id);
-  const isLocked = isPrimary && (phase === "move_in" ? Boolean(apartment.moveInLockedAt) : Boolean(apartment.moveOutLockedAt));
+  const issues = checkCompleteness(phase, checklist, entries, id);
+  const phaseLockedAt = phase === "move_in" ? apartment.moveInLockedAt : apartment.moveOutLockedAt;
+  const blocked = phaseLockedAt ? null : entryWriteError(apartment, phase, author);
+  const isLocked = Boolean(blocked) || (isPrimary && Boolean(phaseLockedAt));
   const photoEntries = entries.filter((e) => hasPhoto(e) && checklist.some((r) => r.slug === e.room));
   const key = (e: Pick<Entry, "room" | "itemKey">) => `${author}/${e.room}/${e.itemKey}`;
 
@@ -169,7 +170,10 @@ export function ReviewScreen() {
     <main className="page-shell review-shell">
       <a className="text-link back-link" href={`/apartment/${id}`}>← Apartment overview</a>
       <p className="section-kicker">FINAL CHECK</p>
-      <h1 className="page-title">{phase === "move_in" ? "Review Move-In" : "Review Move-Out"}</h1>
+      <div className="page-header-row">
+        <h1 className="page-title">{phase === "move_in" ? "Review Move-In" : "Review Move-Out"}</h1>
+        <PdfDownloadLoader apartmentId={id} scope={phase} compact />
+      </div>
 
       <section className="room-summary">
         {checklist.map((room) => {
@@ -242,14 +246,14 @@ export function ReviewScreen() {
         </section>
       )}
 
-      <KeysConfirmation apartmentId={id} phase={phase} value={metersKeys} readOnly={!isPrimary || isLocked} onChange={setMetersKeys} />
-
       {!isPrimary ? (
         <section className="hash-panel">
           <h2>Your photos are saved</h2>
           <p className="subtle">They are kept as Report 2 next to your landlord’s report.</p>
           <a className="primary-button full-width" href={`/apartment/${id}/shared`}>Go to the shared report</a>
         </section>
+      ) : blocked ? (
+        <p className="notice notice-warning" role="status">{blocked}</p>
       ) : isLocked ? (
         <section className="hash-panel">
           <h2>Locked and read-only ✓</h2>
@@ -262,7 +266,7 @@ export function ReviewScreen() {
           </details>
         </section>
       ) : (
-        <LockButton apartmentId={id} phase={phase} entries={entries} metersKeys={metersKeys} disabled={issues.length > 0 || busy}
+        <LockButton apartmentId={id} phase={phase} entries={entries} disabled={issues.length > 0 || busy}
           onLocked={() => router.push(phase === "move_in" ? (apartment.mode === "shared" ? `/apartment/${id}/shared` : `/apartment/${id}`) : `/apartment/${id}/settlement`)} />
       )}
     </main>

@@ -12,7 +12,7 @@ import { getTenantUser } from "@/lib/session/tenantUser";
 import { applyTheme, getTheme, setTheme, type ThemeChoice } from "@/lib/session/theme";
 import type { Role } from "@/types/mietproof";
 
-type IconName = "home" | "users" | "setup" | "in" | "shared" | "out" | "report";
+type IconName = "home" | "users" | "setup" | "in" | "shared" | "out" | "report" | "chat";
 interface NavItem { label: string; href: string | null; icon: IconName; match: (path: string) => boolean }
 
 const SIDEBAR_KEY = "mietproof.sidebar";
@@ -25,6 +25,7 @@ const ICONS: Record<IconName, string> = {
   shared: "M8 12h8M12 8v8M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z",
   out: "M14 17l5-5-5-5M19 12H7M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5",
   report: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
+  chat: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5",
 };
 
 function Icon({ name }: { name: IconName }) {
@@ -101,11 +102,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const items: NavItem[] = [
     { label: "Dashboard", icon: "home", href: apt("") ?? listHref, match: (p) => /^\/apartment\/[^/]+\/?$/.test(p) },
     { label: role === "landlord" ? "Tenants" : "My properties", icon: "users", href: listHref, match: (p) => p.startsWith("/landlord") || p.startsWith("/tenant") },
-    { label: "Property setup", icon: "setup", href: apt("/setup"), match: (p) => p.endsWith("/setup") },
+    ...(role === "tenant" && combined.mode === "shared" ? [] : [{ label: "Property setup", icon: "setup", href: apt("/setup"), match: (p: string) => p.endsWith("/setup") } as NavItem]),
     { label: "Move-In", icon: "in", href: apt("/move_in"), match: (p) => p.includes("/move_in") },
     { label: "Shared report", icon: "shared", href: apt("/shared"), match: (p) => p.endsWith("/shared") },
     { label: "Move-Out", icon: "out", href: apt("/move_out"), match: (p) => p.includes("/move_out") },
     { label: "Settlement & Report", icon: "report", href: apt("/settlement"), match: (p) => p.endsWith("/settlement") || p.endsWith("/report") },
+    ...(combined.mode === "shared" ? [{ label: role === "landlord" ? "Chat with Tenant" : "Chat with Landlord", icon: "chat", href: apt("/chat"), match: (p: string) => p.endsWith("/chat") } as NavItem] : []),
   ];
 
   function toggleCollapsed() {

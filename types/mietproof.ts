@@ -2,7 +2,7 @@ export type Role = "tenant" | "landlord";
 export type Author = "landlord" | "tenant";
 export type ApartmentMode = "shared" | "independent";
 export type Phase = "move_in" | "move_out";
-export type Classification = "PRE_EXISTING" | "NORMAL_WEAR" | "NEW_DAMAGE";
+export type Classification = "PRE_EXISTING" | "NORMAL_WEAR" | "NEW_DAMAGE" | "NO_MOVE_IN_BASELINE";
 export type FindingCategory = "CRACK" | "HOLE" | "SCRATCH" | "STAIN" | "BURN" | "WATER_DAMAGE" | "BROKEN_FIXTURE" | "MISSING_FIXTURE" | "PAINT_DAMAGE" | "OTHER";
 export type FindingSurface = "wall" | "ceiling" | "floor" | "door" | "window" | "cabinet" | "furniture_inventory" | "sanitary" | "appliance" | "other";
 export type LifespanStatus = "verified_at" | "fallback_ch" | "user_set";
@@ -70,8 +70,28 @@ export interface Furniture {
 
 export type MergeStatus = "agreed" | "different" | "landlord_only" | "tenant_only";
 export type Severity = "minor" | "moderate" | "severe";
-export type Trade = "painter" | "plumber" | "carpenter" | "flooring" | "cleaning" | "other";
+export type Trade = "painter" | "plumber" | "carpenter" | "electrician" | "flooring" | "cleaning" | "other";
 export type RateUnit = "m2" | "m" | "piece" | "hour";
+
+export interface CostSourceLink {
+  uri: string;
+  title: string;
+}
+
+/** Repair cost inputs stored on a finding (findings.cost_estimate). Totals are always computed in lib/costing.ts. */
+export interface RepairCostEstimate {
+  origin: "web" | "benchmark";
+  trade: Trade;
+  laborHours: number;
+  hourlyEur: [number, number];
+  calloutEur: number;
+  materialsEur: number;
+  materialsList: string[];
+  sources: CostSourceLink[];
+  verified: boolean;
+  note: string;
+  createdAt: string;
+}
 
 /** AI-described repair. Never contains prices; costs are computed in lib/costing.ts. */
 export interface RepairPlan {
@@ -261,8 +281,16 @@ export interface ReportDamage {
   response: ClaimResponse | null;
 }
 
+export interface HandoverMessage {
+  id: string;
+  senderRole: "landlord" | "tenant";
+  topic: "maintenance" | "heating_water" | "appliance" | "general" | null;
+  message: string;
+  createdAt: string;
+}
+
 export interface ReportSource {
-  kind: "Rate" | "Lifespan";
+  kind: "Web price" | "Unverified benchmark" | "Lifespan";
   label: string;
   sourceName: string;
   sourceUrl: string;
@@ -280,8 +308,6 @@ export interface ReportPayload {
   apartment: Apartment;
   moveInEntries: Entry[];
   moveOutEntries: Entry[];
-  moveInKeys: MetersKeys | null;
-  moveOutKeys: MetersKeys | null;
   lines: ZeitwertLine[];
   totals: { demandEur: number; maxFairEur: number; savedEur: number };
   damages: ReportDamage[];
@@ -367,5 +393,6 @@ export interface DamageFinding {
   costReferenceKey: string | null;
   estimatedSize: string | null;
   repairPlan: RepairPlan | null;
+  costEstimate: RepairCostEstimate | null;
   createdAt: string;
 }

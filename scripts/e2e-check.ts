@@ -68,8 +68,8 @@ async function main() {
   console.log("   ", merged.data.summary);
   ok(merged.status === 200 && merged.data.items.some((i: { status: string }) => i.status === "discrepancy"), `merge flags differences (${merged.data.items.map((i: { itemKey: string; status: string }) => `${i.itemKey}:${i.status}`).join(", ")}, ai=${merged.data.aiUsed})`);
   ok((await A.getApartment(apt.id)).mergedReport !== null, "merged report saved");
-  await A.confirmAsTenant(apt.id);
-  ok(R.handoverStatus(await A.getApartment(apt.id)).label === "Tenant confirmed", "tenant one-click confirmation");
+  const approve = await fetch(`${BASE}/api/move-in/${apt.id}/approve`, { method: "POST", headers: { "x-mietproof-role": "tenant" } });
+  ok(approve.ok && R.handoverStatus(await A.getApartment(apt.id)).label === "Tenant confirmed", "tenant one-click approval");
 
   console.log("\n— Move-Out comparison with cost estimate —");
   const wallOut = await upload(apt.id, "move_out/bedroom-1/walls", await img(1084));

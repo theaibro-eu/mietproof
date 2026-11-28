@@ -12,7 +12,8 @@ describe("normalizeRepairPlan", () => {
     expect(normalizeRepairPlan({ ...raw, estimated_labor_hours: 45 })).toBeNull();
   });
   it("rejects unknown trades, units and empty steps", () => {
-    expect(normalizeRepairPlan({ ...raw, trade: "electrician" })).toBeNull();
+    expect(normalizeRepairPlan({ ...raw, trade: "roofer" })).toBeNull();
+    expect(normalizeRepairPlan({ ...raw, trade: "electrician" })?.trade).toBe("electrician");
     expect(normalizeRepairPlan({ ...raw, unit: "kg" })).toBeNull();
     expect(normalizeRepairPlan({ ...raw, what_is_required: [] })).toBeNull();
   });

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { CameraModal } from "@/components/media/CameraModal";
 import { getEntries, upsertEntry } from "@/lib/db/inspections";
 import { uploadMedia } from "@/lib/media/upload";
 import { blobToBase64, extractVideoFrames, imageToFrame, MAX_FRAMES, type Frame } from "@/lib/videoFrames";
@@ -29,12 +30,14 @@ export function WalkthroughCapture({ apartmentId, phase, author, rooms, roomHint
   const [manual, setManual] = useState<Record<number, string>>({});
   const [aiUsed, setAiUsed] = useState(true);
   const [message, setMessage] = useState("");
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const closeCamera = useCallback(() => setCameraOpen(false), []);
 
   useEffect(() => () => { frames.forEach((f) => URL.revokeObjectURL(f.url)); }, [frames]);
 
   const roomName = (slug: string) => rooms.find((r) => r.slug === slug)?.name ?? slug;
 
-  async function handle(kind: "video" | "photo", list: FileList | null) {
+  async function handle(kind: "video" | "photo", list: FileList | Blob[] | null) {
     const files = Array.from(list ?? []);
     if (files.length === 0) return;
     setMessage("");
@@ -121,12 +124,13 @@ export function WalkthroughCapture({ apartmentId, phase, author, rooms, roomHint
         <div className="capture-bar">
           <label className={`capture-option${busy ? " is-disabled" : ""}`}><span className="cap-icon" aria-hidden="true">🎥</span>Record Video{input("video", true)}</label>
           <label className={`capture-option${busy ? " is-disabled" : ""}`}><span className="cap-icon" aria-hidden="true">⬆️</span>Upload Video{input("video", false)}</label>
-          <label className={`capture-option${busy ? " is-disabled" : ""}`}><span className="cap-icon" aria-hidden="true">📷</span>Take Photo{input("photo", true)}</label>
+          <button type="button" className={`capture-option${busy ? " is-disabled" : ""}`} disabled={busy} onClick={() => setCameraOpen(true)}><span className="cap-icon" aria-hidden="true">📷</span>Take Photo</button>
           <label className={`capture-option${busy ? " is-disabled" : ""}`}><span className="cap-icon" aria-hidden="true">🖼️</span>Upload Photo{input("photo", false, true)}</label>
         </div>
       )}
 
       {busy && <p className="save-status" aria-live="polite"><span className="spinner" /> {progress}</p>}
+      {cameraOpen && <CameraModal label={roomHint ? roomName(roomHint) : ""} onCapture={async (blob) => { closeCamera(); void handle("photo", [blob]); }} onClose={closeCamera} />}
       {frames.length > 0 && stage !== "done" && (
         <div className="frame-strip" aria-label="Extracted frames">
           {frames.map((f) => <img key={f.index} src={f.url} alt={`Frame ${f.index + 1}`} />)}

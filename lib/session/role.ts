@@ -15,6 +15,11 @@ export function setRole(role: Role): void {
   updateDeviceRole(role);
 }
 
+/** JSON headers plus the role this device acts as; the server re-checks it against the handover state. */
+export function roleHeaders(): Record<string, string> {
+  return { "Content-Type": "application/json", "x-mietproof-role": getRole() };
+}
+
 export function subscribeSession(callback: () => void): () => void {
   window.addEventListener("mietproof-session", callback);
   window.addEventListener("storage", callback);

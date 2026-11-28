@@ -78,7 +78,7 @@ export default function TenantHome() {
             return <article key={apt.id} className="row-card">
               <Link className="row-title" href={`/apartment/${apt.id}/shared`} onClick={() => { setActiveApartmentId(apt.id); setRole("tenant"); }}>
                 <strong>{apt.label}{apt.unitNumber ? ` · Top ${apt.unitNumber}` : ""}</strong>
-                <span>Tenant: {apt.tenantLabel ?? "Tenant"} · Landlord: {apt.landlordName ?? "Landlord"}</span>
+                <span>Tenant: {apt.tenantLabel ?? "Tenant"} · Landlord</span>
               </Link>
               <div className="row-side"><span className="badge"><span className={`dot ${status.tone}`} />{status.label}</span></div>
             </article>;

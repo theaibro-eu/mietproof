@@ -1506,15 +1506,17 @@ button:disabled {
 /* Room wizard */
 .room-strip {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 18px;
-  padding-bottom: 6px;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
 }
 
 .room-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex: 0 0 auto;
+  max-width: 100%;
   min-height: 44px;
   padding: 10px 14px;
   border: 1px solid var(--line);
@@ -1523,9 +1525,9 @@ button:disabled {
   color: var(--ink);
   font-size: 16px;
   font-weight: 700;
+  line-height: 1.2;
   text-decoration: none;
   white-space: nowrap;
-  scroll-snap-align: start;
 }
 
 .room-chip.done {
@@ -2671,6 +2673,7 @@ html[data-sidebar="collapsed"] .nav-link[data-tooltip]:focus-visible::after {
   background: var(--card);
   color: var(--ink);
   font-size: 16px;
+  font-family: inherit;
   font-weight: 600;
   text-align: center;
   cursor: pointer;
@@ -2781,4 +2784,191 @@ html[data-sidebar="collapsed"] .nav-link[data-tooltip]:focus-visible::after {
   .merge-cols {
     grid-template-columns: 1fr;
   }
+}
+
+/* Chat */
+.chat-shell {
+  display: grid;
+  gap: 12px;
+}
+
+.chat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 280px;
+  max-height: min(60vh, 640px);
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.chat-empty {
+  margin: auto;
+  max-width: 420px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.chat-bubble {
+  align-self: flex-start;
+  max-width: min(78%, 560px);
+  padding: 10px 14px;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+
+.chat-bubble.mine {
+  align-self: flex-end;
+  border-radius: 16px 16px 4px 16px;
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
+}
+
+.chat-bubble p {
+  margin: 2px 0 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-bubble time {
+  display: block;
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.chat-topic {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.chat-bubble.mine .chat-topic {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.chat-compose {
+  display: grid;
+  gap: 8px;
+}
+
+.chat-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chat-topics .chip {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-topics .chip.selected {
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
+}
+
+.chat-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.chat-input-row textarea {
+  flex: 1;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+
+/* Page header with a PDF action */
+.page-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.page-header-row .page-title {
+  margin-right: auto;
+}
+
+.pdf-header-action {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+.pdf-header-action .notice {
+  max-width: 320px;
+}
+
+.pdf-hash {
+  margin: 0;
+  font-size: 13px;
+}
+
+.source-links {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+/* No Move-In baseline: amber, never charged */
+.no-baseline-badge {
+  margin: 6px 0;
+  padding: 8px 12px;
+  border: 1px solid #d99a3d;
+  border-radius: 8px;
+  background: #fbf1e1;
+  color: #6b4610;
+  font-weight: 600;
+}
+
+.finding-suggestion.cls-nobase,
+.zeitwert-row.cls-nobase {
+  border-left: 4px solid #d99a3d;
+}
+
+html.dark .no-baseline-badge,
+html.dark .origin-tag.unverified {
+  background: #3a2a12;
+  color: #f3d29b;
+}
+
+/* Cost origin labels */
+.origin-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.origin-tag.unverified {
+  border-color: #d99a3d;
+  background: #fbf1e1;
+  color: #6b4610;
 }

@@ -1,10 +1,9 @@
 import { z } from "zod";
-import { atRates } from "@/data/atRates";
 import { austrianLifespans } from "@/data/austrianLifespans";
 import { getApartment } from "@/lib/db/apartments";
 import { getClaimsWithResponses } from "@/lib/db/claims";
 import { getFindingsForEntries } from "@/lib/db/findings";
-import { getEntries, getMetersKeys } from "@/lib/db/inspections";
+import { getEntries } from "@/lib/db/inspections";
 import { breakdownFor, breakdownToLine, remainingDeposit, totalDeduction } from "@/lib/costing";
 import { getRooms } from "@/lib/engine/propertyLayout";
 import { buildTimeline } from "@/lib/engine/timeline";
@@ -21,13 +20,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!parsed.success) return Response.json({ error: "Invalid apartment id." }, { status: 400 });
   try {
     const apartment = await getApartment(parsed.data);
-    const [inL, inT, outL, outT, moveInKeys, moveOutKeys, claimData] = await Promise.all([
+    const [inL, inT, outL, outT, claimData] = await Promise.all([
       getEntries(parsed.data, "move_in", "landlord"),
       getEntries(parsed.data, "move_in", "tenant"),
       getEntries(parsed.data, "move_out", "landlord"),
       getEntries(parsed.data, "move_out", "tenant"),
-      getMetersKeys(parsed.data, "move_in"),
-      getMetersKeys(parsed.data, "move_out"),
       getClaimsWithResponses(parsed.data),
     ]);
     const moveInEntries = apartment.mode === "independent" ? inT : inL;
@@ -48,14 +45,19 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         const before = [...inL, ...inT].find((m) => m.room === entry?.room && m.itemKey === entry?.itemKey && m.photoUrls.length > 0)
           ?? [...inL, ...inT].find((m) => m.room === entry?.room && m.itemKey === "overview" && m.photoUrls.length > 0);
         const claimLine = latestClaim?.lines.find((l) => l.entryId === finding.id) ?? null;
-        const breakdown = breakdownFor(finding, { rates: atRates, lifespans: austrianLifespans, itemYears });
+        const breakdown = breakdownFor(finding, { lifespans: austrianLifespans, itemYears });
         if (breakdown.lifespan && breakdown.deduction.classification === "new_damage") {
           const l = breakdown.lifespan;
           sources.set(`lifespan:${l.key}`, { kind: "Lifespan", label: `${l.label}: ${l.years ?? "entered by user"}${l.years ? " years" : ""}`, sourceName: l.sourceName, sourceUrl: l.sourceUrl, sourceDate: l.sourceDate });
         }
         if (breakdown.cost?.kind === "estimate" && breakdown.estimate) {
           const e = breakdown.estimate;
-          sources.set(`rate:${e.sourceUrl}`, { kind: "Rate", label: `${finding.repairPlan?.trade ?? "trade"}: €${e.hourly[0]}–€${e.hourly[1]}/h, callout €${e.callout}`, sourceName: e.sourceName, sourceUrl: e.sourceUrl, sourceDate: e.sourceDate });
+          const trade = finding.repairPlan?.trade ?? finding.costEstimate?.trade ?? "trade";
+          if (e.origin === "web") {
+            for (const s of e.sources) sources.set(`web:${s.uri}`, { kind: "Web price", label: `${trade}: €${e.hourly[0]}/h, call-out €${e.callout}, materials €${e.materials}`, sourceName: s.title, sourceUrl: s.uri, sourceDate: finding.costEstimate?.createdAt.slice(0, 10) ?? null });
+          } else {
+            sources.set(`bench:${trade}`, { kind: "Unverified benchmark", label: `${trade}: €${e.hourly[0]}–€${e.hourly[1]}/h, call-out €${e.callout}`, sourceName: "MietProof Austrian benchmark (unverified)", sourceUrl: "", sourceDate: null });
+          }
         }
         const response = latestClaim ? claimData.responses.find((r) => r.claimId === latestClaim.id && r.lineKey === finding.id) ?? null : null;
         return {
@@ -81,8 +83,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       apartment,
       moveInEntries,
       moveOutEntries,
-      moveInKeys,
-      moveOutKeys,
       lines,
       totals: totals(lines),
       damages,

@@ -27,13 +27,13 @@ export async function persistConfirmedFinding(apartmentId: string, phase: Phase,
     damageLabel: finding.damageLabel, locationDescription: finding.locationDescription, severity: finding.severity,
     expertSuggestion: finding.expertSuggestion, itemCategory: finding.itemCategory, confidenceScore: finding.confidenceScore ?? null,
     sourcePhotoUrl: source, sourceSha256, videoTimestamp: finding.videoTimestamp ?? null, cropUrl, cropSha256,
-    estimatedSize: finding.estimatedSize ?? null, repairPlan: finding.repairPlan ?? null,
+    estimatedSize: finding.estimatedSize ?? null, repairPlan: finding.repairPlan ?? null, costEstimate: finding.costEstimate ?? null,
     quoteEur: finding.quoteEur ?? null, ageYears: finding.ageYears ?? null,
     lifespanKey: finding.lifespanKey ?? null, customLifespanYears: finding.customLifespanYears ?? null,
   });
 }
 
-export type SettlementPatch = Partial<Pick<PendingFinding, "quoteEur" | "ageYears" | "lifespanKey" | "customLifespanYears">>;
+export type SettlementPatch = Partial<Pick<PendingFinding, "quoteEur" | "ageYears" | "lifespanKey" | "customLifespanYears" | "costEstimate">>;
 
 /** Maps a card edit to a DB patch; a typed quote marks the cost source as "quote". */
 export function toFindingPatch(patch: SettlementPatch) {

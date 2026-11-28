@@ -6,9 +6,10 @@ export const classificationLabels: Record<Classification, string> = {
   PRE_EXISTING: "Pre-existing (bereits vorhanden)",
   NORMAL_WEAR: "Normal wear (gewöhnliche Abnützung)",
   NEW_DAMAGE: "New damage (neuer Schaden)",
+  NO_MOVE_IN_BASELINE: "No Move-In baseline (not valid as evidence)",
 };
 
-const order: Classification[] = ["PRE_EXISTING", "NORMAL_WEAR", "NEW_DAMAGE"];
+const order: Classification[] = ["PRE_EXISTING", "NORMAL_WEAR", "NEW_DAMAGE", "NO_MOVE_IN_BASELINE"];
 
 export function nextClassification(value: Classification): Classification {
   return order[(order.indexOf(value) + 1) % order.length];

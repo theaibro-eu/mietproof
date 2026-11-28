@@ -10,6 +10,7 @@ import { getEntries } from "@/lib/db/inspections";
 import { checklistFor, describeProperty, getRooms, isSetupDone, roomStatus } from "@/lib/engine/propertyLayout";
 import { handoverStatus, primaryAuthor } from "@/lib/engine/roles";
 import { setActiveApartmentId } from "@/lib/session/activeApartment";
+import { roleHeaders } from "@/lib/session/role";
 import type { Apartment, Entry } from "@/types/mietproof";
 
 export function ApartmentOverview() {
@@ -27,7 +28,7 @@ export function ApartmentOverview() {
     setSubmitting(true);
     setError("");
     try {
-      const res = await fetch(`/api/move-out/${id}`, { method: "POST" });
+      const res = await fetch(`/api/move-out/${id}`, { method: "POST", headers: roleHeaders() });
       const json = await res.json() as { submittedAt?: string; hash?: string; error?: string };
       if (!res.ok) throw new Error(json.error ?? "Could not submit Move-Out.");
       setApartment((a) => a ? { ...a, tenantMoveOutSubmittedAt: json.submittedAt ?? null, tenantMoveOutHash: json.hash ?? null } : a);
@@ -68,7 +69,7 @@ export function ApartmentOverview() {
 
   const steps = [
     { n: "01", title: "Move-In", text: inLocked ? "Report locked ✓" : `${doneIn} of ${rooms.length} rooms complete`, href: `/apartment/${id}/move_in`, cta: inLocked ? "View" : moveInEntries.length ? "Continue" : "Start", on: true, primary: !inLocked },
-    ...(shared ? [{ n: "02", title: "Shared report", text: apartment.tenantConfirmedAt ? "Tenant confirmed ✓" : apartment.mergedReport ? "Combined report ready" : inLocked ? "Waiting for the tenant" : "Available after Move-In is locked", href: `/apartment/${id}/shared`, cta: "Open", on: inLocked, primary: inLocked && !outLocked && !isLandlord }] : []),
+    ...(shared ? [{ n: "02", title: "Shared report", text: apartment.tenantConfirmedAt ? "Tenant approved ✓" : apartment.mergedReport ? "Combined report ready" : inLocked ? "Waiting for the tenant" : "Available after Move-In is locked", href: `/apartment/${id}/shared`, cta: "Open", on: inLocked, primary: inLocked && !outLocked && !isLandlord }] : []),
     { n: shared ? "03" : "02", title: "Move-Out", text: outLocked ? "Signed ✓" : inLocked ? `${doneOut} of ${rooms.length} rooms complete` : "Available after Move-In is locked", href: `/apartment/${id}/move_out`, cta: outLocked ? "View" : "Start", on: inLocked, primary: inLocked && !outLocked && (isLandlord || !shared) },
     { n: shared ? "04" : "03", title: "Settlement & Report", text: outLocked ? "Fair deduction, letter and PDF" : "Available after Move-Out is signed", href: `/apartment/${id}/settlement`, cta: "Open", on: outLocked, primary: outLocked },
   ];
@@ -77,7 +78,7 @@ export function ApartmentOverview() {
     <main className="page-shell overview-shell">
       <p className="section-kicker">{apartment.tenantLabel ? apartment.tenantLabel.toUpperCase() : "DASHBOARD"}</p>
       <h1 className="page-title">{apartment.label}{apartment.unitNumber ? ` · Top ${apartment.unitNumber}` : ""}</h1>
-      <p className="subtle">Tenant: {apartment.tenantLabel ?? "Name not set"} · Landlord: {apartment.landlordName ?? "Name not set"}</p>
+      <p className="subtle">Tenant: {apartment.tenantLabel ?? "Tenant"} · Landlord</p>
       <p><span className="badge"><span className={`dot ${status.tone}`} />{status.label}</span></p>
       {error && <p className="notice notice-warning" role="alert">{error}</p>}
       {shared && inLocked && (

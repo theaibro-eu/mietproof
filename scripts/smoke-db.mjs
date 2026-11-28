@@ -15,7 +15,10 @@ try {
   const claimsJson = await claims.json();
   check("claims API reads claims table", claims.ok && Array.isArray(claimsJson.claims), `${claims.status} ${claimsJson.error ?? ""}`);
 
-  const moveOut = await fetch(`${base}/api/move-out/${apt.id}`, { method: "POST" });
+  const forbidden = await fetch(`${base}/api/move-out/${apt.id}`, { method: "POST", headers: { "x-mietproof-role": "landlord" } });
+  check("Submit Move-Out refuses the landlord role", forbidden.status === 403);
+
+  const moveOut = await fetch(`${base}/api/move-out/${apt.id}`, { method: "POST", headers: { "x-mietproof-role": "tenant" } });
   const moveOutJson = await moveOut.json();
   check("Submit Move-Out refuses before Move-In lock", moveOut.status === 409, moveOutJson.error);
 
