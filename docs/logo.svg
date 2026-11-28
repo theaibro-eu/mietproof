@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="96" viewBox="0 0 360 96" role="img" aria-label="MietProof">
+  <rect width="360" height="96" rx="18" fill="#1F5C4A"/>
+  <g transform="translate(20 18)">
+    <rect width="60" height="60" rx="12" fill="#ffffff" fill-opacity="0.12"/>
+    <g transform="translate(10 10) scale(1.6667)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 10.5 12 3l9 7.5"/>
+      <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>
+    </g>
+  </g>
+  <text x="98" y="60" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.5">MietProof</text>
+</svg>
