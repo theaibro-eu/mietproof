@@ -39,7 +39,9 @@ try {
   check("second approval is refused", (await call(`/api/move-in/${id}/approve`, { role: "tenant", method: "POST" })).status === 403);
   check("combined report is skipped after approval", (await call("/api/ai/merge", { method: "POST", body: { apartmentId: id } })).status === 409);
   const trig = await supabase.from("entries").insert({ apartment_id: id, phase: "move_in", room: "kitchen", item_key: "overview", submitted_by: "tenant", photo_urls: [] });
-  console.log(`INFO  DB trigger (needs migration 010): tenant Move-In insert after approval ${trig.error ? "rejected ✓" : "accepted (010 not applied)"}`);
+  check("DB rejects tenant Move-In uploads after approval", Boolean(trig.error), trig.error?.message);
+  const early = await supabase.from("entries").insert({ apartment_id: id, phase: "move_out", room: "kitchen", item_key: "door", submitted_by: "landlord", photo_urls: [] });
+  check("DB rejects landlord Move-Out uploads before the tenant submits", Boolean(early.error), early.error?.message);
 
   // C2: Move-Out order
   check("landlord cannot confirm before the tenant submits", (await call(`/api/move-out/${id}/confirm`, { role: "landlord", method: "POST" })).status === 403);
@@ -82,6 +84,8 @@ try {
   const confirm = await call(`/api/move-out/${id}/confirm`, { role: "landlord", method: "POST" });
   check("landlord confirms the tenant's Move-Out report", confirm.status === 200 && typeof confirm.json?.hash === "string");
   check("second confirmation is refused", (await call(`/api/move-out/${id}/confirm`, { role: "landlord", method: "POST" })).status === 403);
+  const late = await supabase.from("entries").insert({ apartment_id: id, phase: "move_out", room: "kitchen", item_key: "window", submitted_by: "landlord", photo_urls: [] });
+  check("DB rejects all Move-Out uploads after finalisation", Boolean(late.error), late.error?.message);
 } finally {
   for (const phase of ["move_in", "move_out"]) {
     for (const room of ["bedroom", "kitchen"]) {
