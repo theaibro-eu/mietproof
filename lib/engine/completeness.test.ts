@@ -34,6 +34,8 @@ function entry(room: string, itemKey: string, photoUrl: string | null, checkOk: 
     submittedBy: "landlord",
     aiCostMin: null,
     aiCostMax: null,
+    fileSha256: null,
+    photoMeta: {},
     updatedAt: "2026-01-01T00:00:00.000Z",
   };
 }
@@ -42,6 +44,12 @@ describe("checkCompleteness", () => {
   it("reports a missing photo", () => {
     const issues = checkCompleteness("move_in", defaultChecklist.slice(0, 1), [], baseMeters);
     expect(issues.some((issue) => issue.room === "kitchen" && issue.itemKey === "overview")).toBe(true);
+  });
+
+  it("blocks locking while the key count is empty or 0", () => {
+    expect(checkCompleteness("move_in", [], [], { ...baseMeters, keysCount: null }).map((i) => i.itemKey)).toEqual(["keys"]);
+    expect(checkCompleteness("move_in", [], [], { ...baseMeters, keysCount: 0 }).map((i) => i.itemKey)).toEqual(["keys"]);
+    expect(checkCompleteness("move_in", [], [], { ...baseMeters, keysCount: 1 })).toEqual([]);
   });
 
   it("only requires keys confirmation in addition to general room photos", () => {

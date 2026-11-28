@@ -1,5 +1,5 @@
 import { getSupabaseClient } from "@/lib/db/supabase";
-import type { Classification, DamageFinding, FindingCategory, FindingSurface } from "@/types/mietproof";
+import type { Classification, DamageFinding, FindingCategory, FindingSurface, Severity } from "@/types/mietproof";
 
 export interface FindingInput {
   category: FindingCategory;
@@ -11,7 +11,20 @@ export interface FindingInput {
   neutralDescription: string;
   reasoning: string;
   confidence: "low" | "medium" | "high";
+  damageLabel?: string | null;
+  locationDescription?: string | null;
+  severity?: Severity | null;
+  expertSuggestion?: string | null;
+  itemCategory?: string | null;
+  confidenceScore?: number | null;
+  sourcePhotoUrl?: string | null;
+  sourceSha256?: string | null;
+  videoTimestamp?: number | null;
+  cropUrl?: string | null;
+  cropSha256?: string | null;
 }
+
+export type FindingPatch = Partial<Pick<DamageFinding, "classification" | "confirmed" | "rejected" | "quoteEur" | "ageYears" | "lifespanKey" | "customLifespanYears" | "costSource" | "costReferenceKey" | "cropUrl" | "cropSha256">>;
 
 interface FindingRow {
   id: string;
@@ -25,17 +38,65 @@ interface FindingRow {
   neutral_description: string;
   reasoning: string;
   confidence: "low" | "medium" | "high";
+  damage_label?: string | null;
+  location_description?: string | null;
+  severity?: Severity | null;
+  expert_suggestion?: string | null;
+  item_category?: string | null;
+  confidence_score?: number | null;
+  source_photo_url?: string | null;
+  source_sha256?: string | null;
+  video_timestamp?: number | null;
+  crop_url?: string | null;
+  crop_sha256?: string | null;
+  rejected?: boolean | null;
+  quote_eur?: number | null;
+  age_years?: number | null;
+  lifespan_key?: string | null;
+  custom_lifespan_years?: number | null;
+  cost_source?: "quote" | "estimate" | null;
+  cost_reference_key?: string | null;
   created_at: string;
 }
 
+const PATCH_COLUMNS: Record<keyof FindingPatch, string> = {
+  classification: "classification",
+  confirmed: "confirmed",
+  rejected: "rejected",
+  quoteEur: "quote_eur",
+  ageYears: "age_years",
+  lifespanKey: "lifespan_key",
+  customLifespanYears: "custom_lifespan_years",
+  costSource: "cost_source",
+  costReferenceKey: "cost_reference_key",
+  cropUrl: "crop_url",
+  cropSha256: "crop_sha256",
+};
+
+const LEGACY_COLUMNS = new Set(["entry_id", "category", "surface", "box", "ai_classification", "classification", "confirmed", "neutral_description", "reasoning", "confidence"]);
+
+const missingColumn = (error: { code?: string; message?: string }) => error.code === "PGRST204" || /column/i.test(error.message ?? "");
+
+export class EvidenceMigrationNeededError extends Error {
+  constructor() {
+    super("Database update needed: run supabase/migrations/008_damage_evidence.sql in the Supabase SQL editor.");
+    this.name = "EvidenceMigrationNeededError";
+  }
+}
+
 export async function getFindings(entryId: string): Promise<DamageFinding[]> {
-  const { data, error } = await getSupabaseClient().from("findings").select("*").eq("entry_id", entryId).order("created_at");
+  return getFindingsForEntries([entryId]);
+}
+
+export async function getFindingsForEntries(entryIds: string[]): Promise<DamageFinding[]> {
+  if (entryIds.length === 0) return [];
+  const { data, error } = await getSupabaseClient().from("findings").select("*").in("entry_id", entryIds).order("created_at");
   if (error) throw error;
   return (data as FindingRow[]).map(mapFinding);
 }
 
 export async function createFinding(entryId: string, finding: FindingInput): Promise<DamageFinding> {
-  const { data, error } = await getSupabaseClient().from("findings").insert({
+  const row: Record<string, unknown> = {
     entry_id: entryId,
     category: finding.category,
     surface: finding.surface,
@@ -46,14 +107,38 @@ export async function createFinding(entryId: string, finding: FindingInput): Pro
     neutral_description: finding.neutralDescription,
     reasoning: finding.reasoning,
     confidence: finding.confidence,
-  }).select("*").single();
-  if (error) throw error;
-  return mapFinding(data as FindingRow);
+    damage_label: finding.damageLabel ?? null,
+    location_description: finding.locationDescription ?? null,
+    severity: finding.severity ?? null,
+    expert_suggestion: finding.expertSuggestion ?? null,
+    item_category: finding.itemCategory ?? null,
+    confidence_score: finding.confidenceScore ?? null,
+    source_photo_url: finding.sourcePhotoUrl ?? null,
+    source_sha256: finding.sourceSha256 ?? null,
+    video_timestamp: finding.videoTimestamp ?? null,
+    crop_url: finding.cropUrl ?? null,
+    crop_sha256: finding.cropSha256 ?? null,
+  };
+  const supabase = getSupabaseClient();
+  let result = await supabase.from("findings").insert(row).select("*").single();
+  if (result.error && missingColumn(result.error)) {
+    // Before migration 008 only the base columns exist; keep the finding rather than lose it.
+    result = await supabase.from("findings").insert(Object.fromEntries(Object.entries(row).filter(([k]) => LEGACY_COLUMNS.has(k)))).select("*").single();
+  }
+  if (result.error) throw result.error;
+  return mapFinding(result.data as FindingRow);
 }
 
-export async function updateFinding(findingId: string, classification: Classification, confirmed: boolean): Promise<void> {
-  const { error } = await getSupabaseClient().from("findings").update({ classification, confirmed }).eq("id", findingId);
-  if (error) throw error;
+export async function updateFinding(findingId: string, patch: FindingPatch): Promise<void> {
+  const payload: Record<string, unknown> = {};
+  for (const [key, column] of Object.entries(PATCH_COLUMNS) as [keyof FindingPatch, string][]) {
+    if (patch[key] !== undefined) payload[column] = patch[key];
+  }
+  const { error } = await getSupabaseClient().from("findings").update(payload).eq("id", findingId);
+  if (error) {
+    if (missingColumn(error)) throw new EvidenceMigrationNeededError();
+    throw error;
+  }
 }
 
 function mapFinding(row: FindingRow): DamageFinding {
@@ -69,6 +154,24 @@ function mapFinding(row: FindingRow): DamageFinding {
     neutralDescription: row.neutral_description,
     reasoning: row.reasoning,
     confidence: row.confidence,
+    damageLabel: row.damage_label ?? null,
+    locationDescription: row.location_description ?? null,
+    severity: row.severity ?? null,
+    expertSuggestion: row.expert_suggestion ?? null,
+    itemCategory: row.item_category ?? null,
+    confidenceScore: row.confidence_score == null ? null : Number(row.confidence_score),
+    sourcePhotoUrl: row.source_photo_url ?? null,
+    sourceSha256: row.source_sha256 ?? null,
+    videoTimestamp: row.video_timestamp == null ? null : Number(row.video_timestamp),
+    cropUrl: row.crop_url ?? null,
+    cropSha256: row.crop_sha256 ?? null,
+    rejected: row.rejected ?? false,
+    quoteEur: row.quote_eur == null ? null : Number(row.quote_eur),
+    ageYears: row.age_years == null ? null : Number(row.age_years),
+    lifespanKey: row.lifespan_key ?? null,
+    customLifespanYears: row.custom_lifespan_years == null ? null : Number(row.custom_lifespan_years),
+    costSource: row.cost_source ?? null,
+    costReferenceKey: row.cost_reference_key ?? null,
     createdAt: row.created_at,
   };
 }

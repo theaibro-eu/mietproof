@@ -8,6 +8,7 @@ const bodySchema = z.object({
   room: z.string().min(1).max(80),
   itemKey: z.string().min(1).max(80),
   note: z.string().max(2000).default(""),
+  author: z.enum(["landlord", "tenant"]).default("landlord"),
 });
 
 export async function POST(req: Request) {

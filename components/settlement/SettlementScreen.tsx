@@ -4,17 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useParams } from "next/navigation";
 import { LetterPreview } from "@/components/settlement/LetterPreview";
 import { SavingsSummary } from "@/components/settlement/SavingsSummary";
-import { ZeitwertRow } from "@/components/settlement/ZeitwertRow";
+import { ZeitwertRow, type DamagePatch } from "@/components/settlement/ZeitwertRow";
 import { austrianLifespans } from "@/data/austrianLifespans";
+import { repairCostReferences } from "@/data/repairCostReferences";
 import { getApartment } from "@/lib/db/apartments";
-import { getEntries, updateSettlementFields } from "@/lib/db/inspections";
+import { getEntries } from "@/lib/db/inspections";
+import { getFindingsForEntries, updateFinding } from "@/lib/db/findings";
 import { buildLetter } from "@/lib/engine/letterBody";
-import { computeLines, totals as sumTotals } from "@/lib/engine/zeitwert";
-import { primaryAuthor } from "@/lib/engine/roles";
+import { damageLine, totals as sumTotals } from "@/lib/engine/zeitwert";
 import { legalText } from "@/data/legalText";
 import { getRole, subscribeSession } from "@/lib/session/role";
-import { getRooms, itemLabel } from "@/lib/engine/propertyLayout";
-import type { Apartment, ClaimResponse, ClaimSnapshot, Entry, Role, ZeitwertLine } from "@/types/mietproof";
+import { getRooms } from "@/lib/engine/propertyLayout";
+import type { Apartment, ClaimResponse, ClaimSnapshot, DamageFinding, Entry, Role, ZeitwertLine } from "@/types/mietproof";
 
 const eur = (n: number) => new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR" }).format(n);
 
@@ -23,7 +24,7 @@ export function SettlementScreen() {
   const [apartment, setApartment] = useState<Apartment | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [moveIn, setMoveIn] = useState<Entry[]>([]);
-  const [customYears, setCustomYears] = useState<Record<string, string>>({});
+  const [findings, setFindings] = useState<DamageFinding[]>([]);
   const role = useSyncExternalStore(subscribeSession, getRole, () => "tenant" as Role);
   const [claims, setClaims] = useState<ClaimSnapshot[]>([]);
   const [responses, setResponses] = useState<ClaimResponse[]>([]);
@@ -45,49 +46,56 @@ export function SettlementScreen() {
   useEffect(() => {
     let active = true;
     void getApartment(id).then(async (a) => {
-      const by = primaryAuthor(a);
-      const [out, inn] = await Promise.all([getEntries(id, "move_out", by), getEntries(id, "move_in", by)]);
+      const [outL, outT, inL, inT] = await Promise.all([
+        getEntries(id, "move_out", "landlord"), getEntries(id, "move_out", "tenant"),
+        getEntries(id, "move_in", "landlord"), getEntries(id, "move_in", "tenant"),
+      ]);
+      const out = [...outL, ...outT];
+      const found = await getFindingsForEntries(out.map((e) => e.id));
       if (!active) return;
       setApartment(a);
       setEntries(out);
-      setMoveIn(inn);
+      setMoveIn([...inL, ...inT]);
+      setFindings(found);
       await loadClaims().catch(() => undefined);
     }).catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : "Could not load settlement."); });
     return () => { active = false; };
   }, [id, loadClaims]);
 
-  const damage = entries.filter((e) => e.confirmed && e.classification === "NEW_DAMAGE");
+  const damages = findings.filter((f) => f.confirmed && !f.rejected && f.classification === "NEW_DAMAGE");
   const rooms = useMemo(() => (apartment ? getRooms(apartment) : []), [apartment]);
-  const labelFor = useCallback((e: Entry) => {
-    const room = rooms.find((r) => r.slug === e.room)?.name ?? e.room;
-    const item = itemLabel(rooms, e.room, e.itemKey);
-    const what = e.aiDescription ? e.aiDescription.split(/[.;]/)[0] : null;
-    return `${room}${item && item !== room ? ` · ${item}` : ""}${what ? `: ${what}` : ""}`;
-  }, [rooms]);
+  const entryOf = useCallback((f: DamageFinding) => entries.find((e) => e.id === f.entryId), [entries]);
+  const labelFor = useCallback((f: DamageFinding) => {
+    const entry = entryOf(f);
+    const room = rooms.find((r) => r.slug === entry?.room)?.name ?? entry?.room ?? "Room";
+    return `${room}: ${f.damageLabel ?? f.neutralDescription}${f.locationDescription ? ` (${f.locationDescription})` : ""}`;
+  }, [rooms, entryOf]);
+  const beforeFor = (f: DamageFinding) => {
+    const entry = entryOf(f);
+    return moveIn.find((m) => m.room === entry?.room && m.itemKey === entry?.itemKey && m.photoUrls.length > 0)?.photoUrls[0]
+      ?? moveIn.find((m) => m.room === entry?.room && m.itemKey === "overview" && m.photoUrls.length > 0)?.photoUrls[0] ?? null;
+  };
 
-  const draftLines = useMemo<ZeitwertLine[]>(() => damage.flatMap((entry) => {
-    const base = austrianLifespans.find((l) => l.key === entry.lifespanKey);
-    if (!base) return [];
-    const years = base.years ?? Number(customYears[entry.id] || NaN);
-    if (!Number.isFinite(years) || years <= 0) return [];
-    try { return computeLines([entry], [{ ...base, years }], { [entry.itemKey]: labelFor(entry) }); } catch { return []; }
-  }), [damage, customYears, labelFor]);
+  const draftLines = useMemo<ZeitwertLine[]>(() => damages.flatMap((f) => {
+    const quote = f.costSource === "estimate" ? repairCostReferences.find((r) => r.key === f.costReferenceKey)?.amountEur ?? null : f.quoteEur;
+    const line = damageLine({ id: f.id, label: labelFor(f), confirmed: f.confirmed, rejected: f.rejected, classification: f.classification,
+      quoteEur: quote, ageYears: f.ageYears, lifespanKey: f.lifespanKey, customLifespanYears: f.customLifespanYears }, austrianLifespans);
+    return line ? [line] : [];
+  }), [damages, labelFor]);
 
   const latest = claims.at(-1) ?? null;
   const previous = claims.length > 1 ? claims[claims.length - 2] : null;
-  const shownLines = isLandlord ? draftLines : latest?.lines ?? [];
   const totals = isLandlord ? sumTotals(draftLines) : latest?.totals ?? sumTotals([]);
 
-  function update(entry: Entry, patch: Partial<Pick<Entry, "repairQuoteEur" | "itemAgeYears" | "lifespanKey">>) {
+  function update(finding: DamageFinding, patch: DamagePatch) {
     if (!isLandlord) return;
-    setEntries((all) => all.map((e) => (e.id === entry.id ? { ...e, ...patch } : e)));
-    const prev = timers.current.get(entry.id);
+    setFindings((all) => all.map((f) => (f.id === finding.id ? { ...f, ...patch } : f)));
+    const prev = timers.current.get(finding.id);
     if (prev) window.clearTimeout(prev);
-    timers.current.set(entry.id, window.setTimeout(() => {
-      void updateSettlementFields(entry.id, patch).catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not save."));
+    timers.current.set(finding.id, window.setTimeout(() => {
+      void updateFinding(finding.id, patch).catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not save."));
     }, 600));
   }
-  const num = (raw: string) => (raw === "" ? null : Math.max(0, Number(raw)));
 
   const deadline = apartment?.moveOutLockedAt
     ? (() => { const d = new Date(apartment.moveOutLockedAt); d.setFullYear(d.getFullYear() + 1); return d.toLocaleDateString("de-AT"); })()
@@ -97,15 +105,11 @@ export function SettlementScreen() {
     setBusy(true);
     setError("");
     try {
-      const lines = damage.map((e) => {
-        const base = austrianLifespans.find((l) => l.key === e.lifespanKey);
-        return {
-          entryId: e.id, label: labelFor(e), quoteEur: e.repairQuoteEur ?? NaN, ageYears: e.itemAgeYears ?? NaN,
-          lifespanKey: e.lifespanKey ?? "", customLifespanYears: base?.years === null ? Number(customYears[e.id] || 0) || null : null,
-        };
-      });
-      if (lines.some((l) => !Number.isFinite(l.quoteEur) || !Number.isFinite(l.ageYears) || !l.lifespanKey)) throw new Error("Enter quote, item age and lifespan for every damage before sending.");
-      const res = await fetch(`/api/claims/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines }) });
+      const missing = damages.filter((f) => !draftLines.some((l) => l.entryId === f.id));
+      if (missing.length) throw new Error(`Enter the cost, item age and lifespan for: ${missing.map(labelFor).join("; ")}.`);
+      for (const timer of timers.current.values()) window.clearTimeout(timer);
+      await Promise.all(damages.map((f) => updateFinding(f.id, { quoteEur: f.quoteEur, ageYears: f.ageYears, lifespanKey: f.lifespanKey, customLifespanYears: f.customLifespanYears, costSource: f.costSource ?? "quote", costReferenceKey: f.costReferenceKey })));
+      const res = await fetch(`/api/claims/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ findingIds: damages.map((f) => f.id) }) });
       const json = await res.json() as { error?: string };
       if (!res.ok) throw new Error(json.error ?? "Could not send the claim.");
       await loadClaims();
@@ -191,24 +195,26 @@ export function SettlementScreen() {
 
       {isLandlord ? (
         <div className="item-list">
-          {damage.length === 0 && <p className="notice notice-success">No new damage confirmed. Normal wear (gewöhnliche Abnützung) costs €0.</p>}
-          {damage.map((entry) => (
-            <ZeitwertRow
-              key={entry.id}
-              entry={entry}
-              label={labelFor(entry)}
-              beforeUrl={moveIn.find((m) => m.room === entry.room && m.itemKey === entry.itemKey)?.photoUrls[0] ?? moveIn.find((m) => m.room === entry.room)?.photoUrls[0] ?? null}
-              customYears={customYears[entry.id] ?? ""}
-              line={draftLines.find((l) => l.entryId === entry.id) ?? null}
-              fairRange={null}
-              readOnly={false}
-              onQuote={(v) => update(entry, { repairQuoteEur: num(v) })}
-              onAge={(v) => update(entry, { itemAgeYears: num(v) })}
-              onLifespanKey={(key) => update(entry, { lifespanKey: key })}
-              onCustomYears={(v) => setCustomYears((s) => ({ ...s, [entry.id]: v }))}
-            />
-          ))}
-          {damage.length > 0 && <button className="primary-button full-width" type="button" disabled={busy} onClick={() => void sendClaim()}>{busy ? "Sending…" : latest ? `Send updated claim (v${latest.version + 1})` : "Send claim to tenant"}</button>}
+          {damages.length === 0 && <p className="notice notice-success">No confirmed new damage. Only damages confirmed in Move-Out become settlement lines. Normal wear (gewöhnliche Abnützung) costs €0.</p>}
+          {damages.map((finding, index) => {
+            const entry = entryOf(finding);
+            return (
+              <ZeitwertRow
+                key={finding.id}
+                finding={finding}
+                number={index + 1}
+                label={labelFor(finding)}
+                beforeUrl={beforeFor(finding)}
+                afterUrl={entry?.photoUrls.at(-1) ?? null}
+                beforeDate={apartment.moveInLockedAt}
+                afterDate={entry?.updatedAt}
+                line={draftLines.find((l) => l.entryId === finding.id) ?? null}
+                readOnly={false}
+                onChange={(patch) => update(finding, patch)}
+              />
+            );
+          })}
+          {damages.length > 0 && <button className="primary-button full-width" type="button" disabled={busy} onClick={() => void sendClaim()}>{busy ? "Sending…" : latest ? `Send updated claim (v${latest.version + 1})` : "Send claim to tenant"}</button>}
         </div>
       ) : (
         <div className="item-list">
@@ -221,6 +227,16 @@ export function SettlementScreen() {
             return (
               <article key={line.entryId} className="item-card">
                 <h2>{line.label}</h2>
+                {line.box && line.sourcePhotoUrl && (
+                  <div className="claim-evidence">
+                    <div className="pair-image">
+                      <img src={line.sourcePhotoUrl} alt={`Move-Out photo: ${line.label}`} />
+                      <span className="finding-box is-active" style={{ top: `${line.box[0] / 10}%`, left: `${line.box[1] / 10}%`, width: `${(line.box[3] - line.box[1]) / 10}%`, height: `${(line.box[2] - line.box[0]) / 10}%` }} />
+                    </div>
+                    {line.cropUrl && <figure className="damage-crop"><img src={line.cropUrl} alt={`Close-up: ${line.label}`} /><figcaption>Crop</figcaption></figure>}
+                  </div>
+                )}
+                {line.costSourceDetail && <p className="subtle">Cost source: {line.costSourceDetail}</p>}
                 <p>Claimed: {changed && <s className="subtle">{eur(old.quoteEur)}</s>} <strong>{eur(line.quoteEur)}</strong> · Age {line.ageYears} of {line.lifespanYears} years</p>
                 <p>Maximum fair: <strong>{eur(line.maxFairEur)}</strong> <span className="subtle">({line.sourceName})</span></p>
                 {mine && <p className="notice">{mine.response === "accepted" ? "You accepted this line." : `You disputed this line${mine.counterAmountEur != null ? ` (counter-offer ${eur(mine.counterAmountEur)})` : ""}.`}</p>}
@@ -241,7 +257,6 @@ export function SettlementScreen() {
       {error && <p className="notice notice-warning" role="alert">{error}</p>}
       {latest && <button className="secondary-button full-width create-letter" type="button" disabled={busy} onClick={() => void createLetter()}>{busy ? "Writing…" : isLandlord ? "Create claim letter" : "Create response letter"}</button>}
       {letter && <LetterPreview de={letter.de} en={letter.en} />}
-      {shownLines.length === 0 && !latest && !isLandlord ? null : null}
       <a className="secondary-button full-width create-letter" href={`/apartment/${id}/report`}>Go to report</a>
     </main>
   );

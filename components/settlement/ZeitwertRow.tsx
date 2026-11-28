@@ -1,62 +1,83 @@
 "use client";
 
+import { BeforeAfterPair } from "@/components/media/BeforeAfterPair";
 import { austrianLifespans } from "@/data/austrianLifespans";
-import type { Entry, ZeitwertLine } from "@/types/mietproof";
+import { repairCostReferences } from "@/data/repairCostReferences";
+import type { DamageFinding, ZeitwertLine } from "@/types/mietproof";
 
 const statusText = { verified_at: "Austrian source (AK Wien)", fallback_ch: "Swiss reference table", user_set: "Entered by you" } as const;
-
-interface ZeitwertRowProps {
-  entry: Entry;
-  label: string;
-  beforeUrl: string | null;
-  customYears: string;
-  line: ZeitwertLine | null;
-  fairRange: [number, number] | null;
-  readOnly: boolean;
-  onQuote: (value: string) => void;
-  onAge: (value: string) => void;
-  onLifespanKey: (key: string) => void;
-  onCustomYears: (value: string) => void;
-}
-
 const eur = (value: number) => new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR" }).format(value);
 
-export function ZeitwertRow({ entry, label, beforeUrl, customYears, line, fairRange, readOnly, onQuote, onAge, onLifespanKey, onCustomYears }: ZeitwertRowProps) {
-  const lifespan = austrianLifespans.find((item) => item.key === entry.lifespanKey) ?? null;
+export type DamagePatch = Partial<Pick<DamageFinding, "quoteEur" | "ageYears" | "lifespanKey" | "customLifespanYears" | "costSource" | "costReferenceKey">>;
+
+/** One settlement line per confirmed damage, with its own photo proof. */
+export function ZeitwertRow({ finding, number, label, beforeUrl, afterUrl, beforeDate, afterDate, line, readOnly, onChange }: {
+  finding: DamageFinding;
+  number: number;
+  label: string;
+  beforeUrl: string | null;
+  afterUrl: string | null;
+  beforeDate?: string | null;
+  afterDate?: string | null;
+  line: ZeitwertLine | null;
+  readOnly: boolean;
+  onChange: (patch: DamagePatch) => void;
+}) {
+  const lifespan = austrianLifespans.find((item) => item.key === finding.lifespanKey) ?? null;
+  const num = (raw: string) => (raw === "" ? null : Math.max(0, Number(raw)));
+  const costSource = finding.costSource ?? "quote";
+  const reference = repairCostReferences.find((r) => r.key === finding.costReferenceKey) ?? null;
   return (
     <article className="item-card zeitwert-row">
-      <h2>{label}</h2>
-      <div className="pair">
-        <figure>{beforeUrl ? <img src={beforeUrl} alt={`${label} at Move-In`} /> : <div className="pair-empty">No photo</div>}<figcaption>Move-In</figcaption></figure>
-        <figure>{entry.photoUrl ? <img src={entry.photoUrl} alt={`${label} at Move-Out`} /> : <div className="pair-empty">No photo</div>}<figcaption>Move-Out</figcaption></figure>
+      <h2><span className="finding-number static">{number}</span> {label}</h2>
+      <BeforeAfterPair label={label} beforeUrl={beforeUrl} afterUrl={finding.sourcePhotoUrl ?? afterUrl} beforeDate={beforeDate} afterDate={afterDate}
+        findings={[{ id: finding.id, label, box: finding.box, sourcePhotoUrl: finding.sourcePhotoUrl ?? afterUrl }]} activeFindingId={finding.id} />
+      <div className="damage-meta">
+        {finding.cropUrl && <figure className="damage-crop"><img src={finding.cropUrl} alt={`Close-up: ${label}`} /><figcaption>Crop · confirmed by user</figcaption></figure>}
+        <dl>
+          {finding.severity && <><dt>Severity</dt><dd>{finding.severity}</dd></>}
+          {finding.locationDescription && <><dt>Location</dt><dd>{finding.locationDescription}</dd></>}
+          {finding.expertSuggestion && <><dt>Expert suggestion</dt><dd>{finding.expertSuggestion}</dd></>}
+        </dl>
       </div>
-      {entry.aiDescription && <p className="subtle">{entry.aiDescription}</p>}
-      {entry.aiCostMin !== null && entry.aiCostMax !== null && (
-        <p><span className="badge"><span className="dot warn" />AI repair estimate {eur(Math.min(entry.aiCostMin, entry.aiCostMax))} – {eur(Math.max(entry.aiCostMin, entry.aiCostMax))}</span></p>
-      )}
+      <fieldset className="cost-source" disabled={readOnly}>
+        <legend>Cost source</legend>
+        <label className="check-line"><input type="radio" name={`cost-${finding.id}`} checked={costSource === "quote"} onChange={() => onChange({ costSource: "quote", costReferenceKey: null })} /> Contractor quote</label>
+        <label className="check-line"><input type="radio" name={`cost-${finding.id}`} checked={costSource === "estimate"} disabled={repairCostReferences.length === 0}
+          onChange={() => onChange({ costSource: "estimate" })} /> Estimate from sourced reference table{repairCostReferences.length === 0 ? " (no sourced entries yet)" : ""}</label>
+      </fieldset>
       <div className="field-grid">
-        <label>Repair quote or demand (€)<input type="number" min="0" step="0.01" inputMode="decimal" disabled={readOnly} value={entry.repairQuoteEur ?? ""} onChange={(e) => onQuote(e.target.value)} /></label>
-        <label>Item age (years)<input type="number" min="0" step="0.5" inputMode="decimal" disabled={readOnly} value={entry.itemAgeYears ?? ""} onChange={(e) => onAge(e.target.value)} /></label>
+        {costSource === "quote" ? (
+          <label>Contractor quote (€)<input type="number" min="0" step="0.01" inputMode="decimal" disabled={readOnly} value={finding.quoteEur ?? ""} onChange={(e) => onChange({ quoteEur: num(e.target.value) })} /></label>
+        ) : (
+          <label>Reference estimate
+            <select className="select" disabled={readOnly} value={finding.costReferenceKey ?? ""} onChange={(e) => onChange({ costReferenceKey: e.target.value || null })}>
+              <option value="">Choose…</option>
+              {repairCostReferences.map((r) => <option key={r.key} value={r.key}>{r.label} – {eur(r.amountEur)} {r.unit}</option>)}
+            </select>
+          </label>
+        )}
+        <label>Item age (years)<input type="number" min="0" step="0.5" inputMode="decimal" disabled={readOnly} value={finding.ageYears ?? ""} onChange={(e) => onChange({ ageYears: num(e.target.value) })} /></label>
         <label>Lifespan
-          <select className="select" disabled={readOnly} value={entry.lifespanKey ?? ""} onChange={(e) => onLifespanKey(e.target.value)}>
+          <select className="select" disabled={readOnly} value={finding.lifespanKey ?? ""} onChange={(e) => onChange({ lifespanKey: e.target.value })}>
             <option value="" disabled>Choose…</option>
             {austrianLifespans.map((item) => <option key={item.key} value={item.key}>{item.label}{item.years ? ` – ${item.years} years` : ""}</option>)}
           </select>
         </label>
         {lifespan?.years === null && (
-          <label>Your lifespan (years)<input type="number" min="1" step="1" disabled={readOnly} value={customYears} onChange={(e) => onCustomYears(e.target.value)} /></label>
+          <label>Your lifespan (years)<input type="number" min="1" step="1" disabled={readOnly} value={finding.customLifespanYears ?? ""} onChange={(e) => onChange({ customLifespanYears: num(e.target.value) })} /></label>
         )}
       </div>
+      {reference && <p className="subtle">Estimate · {reference.sourceName} · <a className="text-link" href={reference.sourceUrl} target="_blank" rel="noopener noreferrer">source</a> · retrieved {reference.retrievedOn}</p>}
       {lifespan && (
         <p className="subtle">
-          {statusText[lifespan.status]}
+          Lifespan source: {statusText[lifespan.status]}
           {lifespan.sourceUrl && <> · <a className="text-link" href={lifespan.sourceUrl} target="_blank" rel="noopener noreferrer">{lifespan.sourceName}</a></>}
         </p>
       )}
       <p className="row-result">
-        {line ? <>Maximum fair deduction: <strong>{eur(line.maxFairEur)}</strong> ({Math.round(line.ratioRemaining * 1000) / 10}% value remaining)</> : "Enter quote, age and lifespan to calculate."}
+        {line ? <>Maximum fair deduction: <strong>{eur(line.maxFairEur)}</strong> ({eur(line.quoteEur)} × {Math.round(line.ratioRemaining * 1000) / 10}% value remaining)</> : "Enter the cost, item age and lifespan to calculate."}
       </p>
-      {fairRange && <p className="subtle">Expected fair range from the AI estimate: <strong>{eur(fairRange[0])} – {eur(fairRange[1])}</strong></p>}
     </article>
   );
 }

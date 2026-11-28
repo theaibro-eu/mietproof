@@ -5,10 +5,6 @@ export const LIFESPAN_KEYS = ["washbasin", "interior_door", "wall_paint", "lamin
 export const classificationSchema = z.enum(["PRE_EXISTING", "NORMAL_WEAR", "NEW_DAMAGE"]);
 export const findingCategorySchema = z.enum(["CRACK", "HOLE", "SCRATCH", "STAIN", "BURN", "WATER_DAMAGE", "BROKEN_FIXTURE", "MISSING_FIXTURE", "PAINT_DAMAGE", "OTHER"]);
 export const findingSurfaceSchema = z.enum(["wall", "ceiling", "floor", "door", "window", "cabinet", "furniture_inventory", "sanitary", "appliance", "other"]);
-const normalizedBoxSchema = z.tuple([
-  z.number().int().min(0).max(1000), z.number().int().min(0).max(1000),
-  z.number().int().min(0).max(1000), z.number().int().min(0).max(1000),
-]).refine(([ymin, xmin, ymax, xmax]) => ymin <= ymax && xmin <= xmax);
 
 export const interrogationResultSchema = z.object({
   ok: z.boolean(),
@@ -16,32 +12,30 @@ export const interrogationResultSchema = z.object({
   retakeInstruction: z.string(),
 });
 
-export const diffFindingSchema = z.object({
+export const diffDamageSchema = z.object({
+  room: z.string(),
+  source_photo_id: z.string(),
+  video_timestamp: z.number().nullable(),
+  damage_label: z.string(),
+  location_description: z.string(),
+  severity: z.enum(["minor", "moderate", "severe"]),
+  box_2d: z.array(z.number()),
+  expert_suggestion: z.string(),
+  item_category: z.string(),
+  confidence: z.number(),
   category: findingCategorySchema,
   surface: findingSurfaceSchema,
-  box: normalizedBoxSchema,
   classification: classificationSchema,
-  neutralDescription: z.string(),
   reasoning: z.string(),
-  confidence: z.enum(["low", "medium", "high"]),
 });
 
+/** Shape only; photo ids and boxes are checked deterministically in lib/engine/damage.ts. */
 export const diffResultSchema = z.object({
   sameView: z.boolean(),
   viewAdvice: z.string(),
-  findings: z.array(diffFindingSchema),
+  damages: z.array(diffDamageSchema),
   ignoredChanges: z.array(z.string()),
   debugError: z.string().optional(),
-}).superRefine((result, context) => {
-  if (!result.sameView && result.findings.length > 0) {
-    context.addIssue({ code: "custom", path: ["findings"], message: "A mismatched view cannot contain findings." });
-  }
-  if (result.sameView && result.viewAdvice.trim()) {
-    context.addIssue({ code: "custom", path: ["viewAdvice"], message: "View advice is only valid when views do not match." });
-  }
-  if (!result.sameView && !result.viewAdvice.trim()) {
-    context.addIssue({ code: "custom", path: ["viewAdvice"], message: "A mismatched view requires a retake instruction." });
-  }
 });
 
 export const auditResultSchema = z.object({
@@ -65,31 +59,39 @@ export const INTERROGATION_SCHEMA = {
   required: ["ok", "issue", "retakeInstruction"],
 };
 
+const DAMAGE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    room: { type: "string" },
+    source_photo_id: { type: "string", description: "Id of the Move-Out photo the box is drawn on, exactly as given." },
+    video_timestamp: { type: ["number", "null"] },
+    damage_label: { type: "string" },
+    location_description: { type: "string" },
+    severity: { type: "string", enum: ["minor", "moderate", "severe"] },
+    box_2d: { type: "array", items: { type: "integer" }, minItems: 4, maxItems: 4, description: "[ymin, xmin, ymax, xmax] normalized to 0-1000." },
+    expert_suggestion: { type: "string" },
+    item_category: { type: "string" },
+    confidence: { type: "number", minimum: 0, maximum: 1 },
+    category: { type: "string", enum: ["CRACK", "HOLE", "SCRATCH", "STAIN", "BURN", "WATER_DAMAGE", "BROKEN_FIXTURE", "MISSING_FIXTURE", "PAINT_DAMAGE", "OTHER"] },
+    surface: { type: "string", enum: ["wall", "ceiling", "floor", "door", "window", "cabinet", "furniture_inventory", "sanitary", "appliance", "other"] },
+    classification: { type: "string", enum: ["PRE_EXISTING", "NORMAL_WEAR", "NEW_DAMAGE"] },
+    reasoning: { type: "string" },
+  },
+  required: ["room", "source_photo_id", "video_timestamp", "damage_label", "location_description", "severity", "box_2d", "expert_suggestion", "item_category", "confidence", "category", "surface", "classification", "reasoning"],
+};
+
 export const DIFF_SCHEMA = {
   type: "object",
   properties: {
     sameView: { type: "boolean" },
     viewAdvice: { type: "string" },
-    findings: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          category: { type: "string", enum: ["CRACK", "HOLE", "SCRATCH", "STAIN", "BURN", "WATER_DAMAGE", "BROKEN_FIXTURE", "MISSING_FIXTURE", "PAINT_DAMAGE", "OTHER"] },
-          surface: { type: "string", enum: ["wall", "ceiling", "floor", "door", "window", "cabinet", "furniture_inventory", "sanitary", "appliance", "other"] },
-          box: { type: "array", items: { type: "integer", minimum: 0, maximum: 1000 }, minItems: 4, maxItems: 4 },
-          classification: { type: "string", enum: ["PRE_EXISTING", "NORMAL_WEAR", "NEW_DAMAGE"] },
-          neutralDescription: { type: "string" },
-          reasoning: { type: "string" },
-          confidence: { type: "string", enum: ["low", "medium", "high"] },
-        },
-        required: ["category", "surface", "box", "classification", "neutralDescription", "reasoning", "confidence"],
-      },
-    },
+    damages: { type: "array", items: DAMAGE_JSON_SCHEMA },
     ignoredChanges: { type: "array", items: { type: "string" } },
   },
-  required: ["sameView", "viewAdvice", "findings", "ignoredChanges"],
+  required: ["sameView", "viewAdvice", "damages", "ignoredChanges"],
 };
+
+export { DAMAGE_JSON_SCHEMA };
 
 export const AUDIT_SCHEMA = {
   type: "object",
@@ -117,6 +119,6 @@ export const LETTER_SCHEMA = {
 
 export type InterrogationResult = z.infer<typeof interrogationResultSchema>;
 export type DiffResult = z.infer<typeof diffResultSchema>;
-export type DiffFinding = z.infer<typeof diffFindingSchema>;
+export type DiffDamage = z.infer<typeof diffDamageSchema>;
 export type AuditResult = z.infer<typeof auditResultSchema>;
 export type LetterResult = z.infer<typeof letterResultSchema>;

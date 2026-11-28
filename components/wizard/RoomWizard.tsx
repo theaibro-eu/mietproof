@@ -15,7 +15,6 @@ import { useAuthor } from "@/components/shell/useAuthor";
 import { RoomStep } from "@/components/wizard/RoomStep";
 import { WizardProgress } from "@/components/wizard/WizardProgress";
 
-const METERS = "meters-keys";
 const statusIcon: Record<RoomStatus, string> = { done: "✓", partial: "◐", empty: "○" };
 const statusText: Record<RoomStatus, string> = { done: "done", partial: "in progress", empty: "not started" };
 
@@ -69,7 +68,9 @@ export function RoomWizard() {
     return <main className="page-shell"><p className="notice notice-warning">Lock Move-In before starting Move-Out.</p><a className="text-link" href={`/apartment/${id}`}>Back to overview</a></main>;
   }
 
-  const isLocked = isPrimary && (phase === "move_in" ? Boolean(apartment.moveInLockedAt) : Boolean(apartment.moveOutLockedAt));
+  const isLocked = isPrimary
+    ? (phase === "move_in" ? Boolean(apartment.moveInLockedAt) : Boolean(apartment.moveOutLockedAt))
+    : phase === "move_out" && Boolean(apartment.tenantMoveOutSubmittedAt);
   const current = checklist[roomIndex];
   const currentPropertyRoom = current ? getRooms(apartment).find((room) => room.slug === current.slug) : undefined;
   const reviewHref = `/apartment/${id}/${phase}/review`;
@@ -172,6 +173,8 @@ export function RoomWizard() {
             items={current.items}
             entries={entries.filter((e) => e.room === current.slug)}
             moveInEntries={moveInEntries}
+            moveInLockedAt={apartment.moveInLockedAt}
+            tenantSubmittedAt={apartment.tenantMoveOutSubmittedAt}
             readOnly={isLocked}
             onEntrySaved={onEntrySaved}
             onNext={goNext}

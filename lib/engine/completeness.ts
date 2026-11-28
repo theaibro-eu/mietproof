@@ -30,8 +30,10 @@ export function checkCompleteness(
     }
   }
 
-  if (metersKeys?.keysConfirmed !== true) {
-    issues.push(makeIssue(apartmentId, phase, "meters-keys", "keys", "Confirm the number of keys."));
+  if (!metersKeys?.keysCount || metersKeys.keysCount < 1) {
+    issues.push(makeIssue(apartmentId, phase, "keys", "keys", "Enter the number of keys handed over (at least 1)."));
+  } else if (metersKeys.keysConfirmed !== true) {
+    issues.push(makeIssue(apartmentId, phase, "keys", "keys", "Confirm the number of keys."));
   }
 
   return issues;
@@ -48,6 +50,6 @@ function makeIssue(
     room,
     itemKey,
     message,
-    fixHref: `/apartment/${apartmentId}/${phase}/${room}#${itemKey}`,
+    fixHref: room === "keys" ? `/apartment/${apartmentId}/${phase}/review#keys` : `/apartment/${apartmentId}/${phase}/${room}#${itemKey}`,
   };
 }

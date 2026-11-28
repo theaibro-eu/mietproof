@@ -32,7 +32,7 @@ export function ReportScreen() {
         <code>{apartment.moveOutHash ?? "Not signed yet"}</code>
         {apartment.finalPdfHash && <><p>Last PDF hash</p><code>{apartment.finalPdfHash}</code></>}
       </section>
-      <p className="subtle">The PDF contains both photo sets, meters and keys, the depreciated-value table with sources, both hashes and signature lines.</p>
+      <p className="subtle">The PDF contains each confirmed damage with before/after photo, marked area and close-up, the cost source and depreciation calculation, the tenant’s response, the full evidence timeline with SHA-256 hashes, keys and signature lines.</p>
       <PdfDownloadLoader apartmentId={id} />
     </main>
   );

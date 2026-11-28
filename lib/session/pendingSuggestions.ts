@@ -1,4 +1,4 @@
-import type { Classification, FindingCategory, FindingSurface } from "@/types/mietproof";
+import type { Classification, FindingCategory, FindingSurface, Severity } from "@/types/mietproof";
 
 export interface PendingFinding {
   id: string;
@@ -9,9 +9,20 @@ export interface PendingFinding {
   aiClassification: Classification;
   classification: Classification;
   confirmed: boolean;
+  rejected?: boolean;
+  manual?: boolean;
   neutralDescription: string;
   reasoning: string;
   confidence: "low" | "medium" | "high";
+  confidenceScore?: number | null;
+  damageLabel?: string | null;
+  locationDescription?: string | null;
+  severity?: Severity | null;
+  expertSuggestion?: string | null;
+  itemCategory?: string | null;
+  sourcePhotoUrl?: string | null;
+  videoTimestamp?: number | null;
+  cropUrl?: string | null;
 }
 
 export interface PendingSuggestion {
@@ -19,10 +30,11 @@ export interface PendingSuggestion {
   viewAdvice: string;
   findings: PendingFinding[];
   ignoredChanges: string[];
+  aiOffline?: boolean;
   debugError?: string;
 }
 
-const key = (apartmentId: string) => `mietproof.findings.v2.${apartmentId}`;
+const key = (apartmentId: string) => `mietproof.findings.v3.${apartmentId}`;
 
 export function getPendingSuggestions(apartmentId: string): Record<string, PendingSuggestion> {
   try {

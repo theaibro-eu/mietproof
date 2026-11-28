@@ -18,6 +18,8 @@ create table apartments (
   tenant_email text,
   tenant_phone text,
   landlord_name text,
+  tenant_move_out_submitted_at timestamptz,
+  tenant_move_out_hash text,
   unit_number text,
   room_number text,
   furniture jsonb not null default '{}'::jsonb,
@@ -50,6 +52,8 @@ create table entries (
   submitted_by text not null default 'landlord' check (submitted_by in ('landlord','tenant')),
   ai_cost_min numeric(10,2),
   ai_cost_max numeric(10,2),
+  file_sha256 text,
+  photo_meta jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now(),
   constraint entries_unique_author unique (apartment_id, phase, room, item_key, submitted_by)
 );
@@ -74,6 +78,24 @@ create table findings (
   neutral_description text not null,
   reasoning text not null,
   confidence text not null check (confidence in ('low','medium','high')),
+  damage_label text,
+  location_description text,
+  severity text check (severity in ('minor','moderate','severe')),
+  expert_suggestion text,
+  item_category text,
+  confidence_score numeric(4,3),
+  source_photo_url text,
+  source_sha256 text,
+  video_timestamp numeric(8,2),
+  crop_url text,
+  crop_sha256 text,
+  rejected boolean not null default false,
+  quote_eur numeric(10,2),
+  age_years numeric(5,1),
+  lifespan_key text,
+  custom_lifespan_years numeric(5,1),
+  cost_source text check (cost_source in ('quote','estimate')),
+  cost_reference_key text,
   created_at timestamptz not null default now()
 );
 
@@ -81,6 +103,31 @@ alter table apartments disable row level security;
 alter table entries disable row level security;
 alter table meters_keys disable row level security;
 alter table findings disable row level security;
+
+create table claims (
+  id uuid primary key default gen_random_uuid(),
+  tenancy_id uuid not null references apartments(id) on delete cascade,
+  version integer not null check (version > 0),
+  lines jsonb not null,
+  totals jsonb not null,
+  sent_at timestamptz not null default now(),
+  hash text not null,
+  unique (tenancy_id, version)
+);
+
+create table claim_responses (
+  id uuid primary key default gen_random_uuid(),
+  claim_id uuid not null references claims(id) on delete cascade,
+  line_key text not null,
+  response text not null check (response in ('accepted', 'disputed')),
+  comment text,
+  counter_amount_eur numeric(10,2),
+  responded_at timestamptz not null default now(),
+  unique (claim_id, line_key)
+);
+
+alter table claims disable row level security;
+alter table claim_responses disable row level security;
 
 insert into storage.buckets (id, name, public) values ('media','media', true)
 on conflict (id) do nothing;

@@ -2,22 +2,14 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { austrianLifespans } from "@/data/austrianLifespans";
+import { repairCostReferences } from "@/data/repairCostReferences";
 import { canonicalJson } from "@/lib/engine/canonicalJson";
 import { sha256Hex } from "@/lib/engine/hash";
-import { maxFairDeduction, totals as sumTotals } from "@/lib/engine/zeitwert";
+import { damageLine, totals as sumTotals } from "@/lib/engine/zeitwert";
 import type { ClaimLine, ClaimResponse, ClaimSnapshot } from "@/types/mietproof";
 
 const idSchema = z.string().uuid();
-const sendSchema = z.object({
-  lines: z.array(z.object({
-    entryId: z.string().uuid(),
-    label: z.string().trim().min(1).max(200),
-    quoteEur: z.number().min(0).max(1_000_000),
-    ageYears: z.number().min(0).max(200),
-    lifespanKey: z.string().min(1).max(80),
-    customLifespanYears: z.number().positive().max(200).nullable(),
-  })).min(1).max(200),
-});
+const sendSchema = z.object({ findingIds: z.array(z.string().uuid()).min(1).max(200) });
 const respondSchema = z.object({
   claimId: z.string().uuid(),
   lineKey: z.string().min(1).max(200),
@@ -63,64 +55,87 @@ export async function GET(_request: Request, { params }: Context) {
   }
 }
 
-/** Landlord sends (or re-sends) a claim. Each send freezes a new version; old versions are never modified. */
+/** Landlord sends (or re-sends) a claim. One line per confirmed damage; amounts come only from stored quote/reference + rules. */
 export async function POST(request: Request, { params }: Context) {
   const parsed = idSchema.safeParse((await params).id);
   if (!parsed.success) return NextResponse.json({ error: "Invalid tenancy id." }, { status: 400 });
   const body = sendSchema.safeParse(await request.json().catch(() => null));
-  if (!body.success) return NextResponse.json({ error: "Every claim line needs a quote, item age and lifespan." }, { status: 400 });
+  if (!body.success) return NextResponse.json({ error: "Select at least one confirmed damage." }, { status: 400 });
 
   try {
     const supabase = db();
-    const ids = body.data.lines.map((l) => l.entryId);
-    const { data: entries, error: entriesError } = await supabase.from("entries")
-      .select("id, apartment_id, phase, room, item_key, classification, confirmed, submitted_by")
-      .in("id", ids);
-    if (entriesError) throw entriesError;
-    const byId = new Map((entries ?? []).map((e) => [e.id as string, e]));
+    const { data: apt, error: aptError } = await supabase.from("apartments").select("rooms, tenant_move_out_submitted_at").eq("id", parsed.data).maybeSingle();
+    if (aptError) throw aptError;
+    if (!apt) return NextResponse.json({ error: "Tenancy not found." }, { status: 404 });
+    const roomName = (slug: string) => (Array.isArray(apt.rooms) ? (apt.rooms as { slug: string; name: string }[]).find((r) => r.slug === slug)?.name : undefined) ?? slug;
+    const submittedAt = (apt.tenant_move_out_submitted_at as string | null) ?? null;
 
-    // Rule: a landlord photo cannot create a claim on an area the tenant documented without new damage.
-    const { data: apt } = await supabase.from("apartments").select("tenant_move_out_submitted_at").eq("id", parsed.data).maybeSingle();
-    const submittedAt = (apt?.tenant_move_out_submitted_at as string | null | undefined) ?? null;
+    const { data: findingRows, error: fErr } = await supabase.from("findings").select("*").in("id", body.data.findingIds);
+    if (fErr) throw fErr;
+    const entryIds = [...new Set((findingRows ?? []).map((f) => f.entry_id as string))];
+    const { data: entries, error: eErr } = entryIds.length
+      ? await supabase.from("entries").select("id, apartment_id, phase, room, item_key, submitted_by").in("id", entryIds)
+      : { data: [], error: null };
+    if (eErr) throw eErr;
+    const entryById = new Map((entries ?? []).map((e) => [e.id as string, e]));
+
+    // A landlord photo cannot create a claim on an area the tenant documented without a confirmed new damage.
     const { data: tenantEntries, error: tErr } = await supabase.from("entries")
       .select("id, room, item_key").eq("apartment_id", parsed.data).eq("phase", "move_out").eq("submitted_by", "tenant");
     if (tErr) throw tErr;
     const tenantIds = (tenantEntries ?? []).map((e) => e.id as string);
     const { data: tenantDamage } = tenantIds.length
-      ? await supabase.from("findings").select("entry_id").in("entry_id", tenantIds).eq("classification", "NEW_DAMAGE")
+      ? await supabase.from("findings").select("entry_id").in("entry_id", tenantIds).eq("classification", "NEW_DAMAGE").eq("confirmed", true)
       : { data: [] as { entry_id: string }[] };
     const damagedTenantIds = new Set((tenantDamage ?? []).map((f) => f.entry_id as string));
 
     const lines: ClaimLine[] = [];
-    for (const input of body.data.lines) {
-      const entry = byId.get(input.entryId);
-      if (!entry || entry.apartment_id !== parsed.data || entry.phase !== "move_out" || entry.classification !== "NEW_DAMAGE" || !entry.confirmed) {
-        return NextResponse.json({ error: `"${input.label}" is not a confirmed new damage of this tenancy.` }, { status: 409 });
+    for (const findingId of body.data.findingIds) {
+      const f = (findingRows ?? []).find((row) => row.id === findingId);
+      const entry = f ? entryById.get(f.entry_id as string) : undefined;
+      const label = f ? `${roomName(entry?.room as string)}: ${(f.damage_label as string | null) ?? (f.neutral_description as string)}${f.location_description ? ` (${f.location_description as string})` : ""}` : findingId;
+      if (!f || !entry || entry.apartment_id !== parsed.data || entry.phase !== "move_out" || f.rejected === true) {
+        return NextResponse.json({ error: `"${label}" is not a damage of this tenancy.` }, { status: 409 });
       }
       if (entry.submitted_by === "landlord" && submittedAt) {
-        const documented = (tenantEntries ?? []).filter((t) => t.room === entry.room && (t.item_key === entry.item_key || t.item_key === "general"));
+        const documented = (tenantEntries ?? []).filter((t) => t.room === entry.room && (t.item_key === entry.item_key || t.item_key === "overview"));
         if (documented.length > 0 && !documented.some((t) => damagedTenantIds.has(t.id as string))) {
-          return NextResponse.json({ error: `"${input.label}": this area was documented undamaged by the tenant on ${new Date(submittedAt).toLocaleDateString("de-AT")}.` }, { status: 409 });
+          return NextResponse.json({ error: `"${label}": this area was documented undamaged by the tenant on ${new Date(submittedAt).toLocaleDateString("de-AT")}.` }, { status: 409 });
         }
       }
-      const base = austrianLifespans.find((l) => l.key === input.lifespanKey);
-      const lifespanYears = base?.years ?? input.customLifespanYears;
-      if (!base || !lifespanYears) return NextResponse.json({ error: `Choose a lifespan for "${input.label}".` }, { status: 400 });
-      const maxFairEur = maxFairDeduction(input.quoteEur, input.ageYears, lifespanYears);
+      const costSource = (f.cost_source as "quote" | "estimate" | null) ?? "quote";
+      let quote = f.quote_eur == null ? null : Number(f.quote_eur);
+      let costDetail = "Contractor quote";
+      if (costSource === "estimate") {
+        const ref = repairCostReferences.find((r) => r.key === f.cost_reference_key);
+        if (!ref) return NextResponse.json({ error: `"${label}": the selected reference estimate is not available.` }, { status: 409 });
+        quote = ref.amountEur;
+        costDetail = `Estimate: ${ref.label} – ${ref.sourceName}, ${ref.sourceUrl} (retrieved ${ref.retrievedOn})`;
+      }
+      const line = damageLine({
+        id: findingId, label, confirmed: f.confirmed === true, rejected: f.rejected === true, classification: f.classification as string,
+        quoteEur: quote, ageYears: f.age_years == null ? null : Number(f.age_years), lifespanKey: (f.lifespan_key as string | null) ?? null,
+        customLifespanYears: f.custom_lifespan_years == null ? null : Number(f.custom_lifespan_years),
+      }, austrianLifespans);
+      if (!line) {
+        return NextResponse.json({ error: `"${label}": confirm it as new damage and enter the quote, item age and lifespan before sending.` }, { status: 409 });
+      }
       lines.push({
-        entryId: input.entryId,
+        ...line,
+        findingId,
         room: entry.room as string,
         itemKey: entry.item_key as string,
-        label: input.label,
-        quoteEur: Math.round(input.quoteEur * 100) / 100,
-        ageYears: input.ageYears,
-        lifespanYears,
-        ratioRemaining: Math.max(0, (lifespanYears - input.ageYears) / lifespanYears),
-        maxFairEur,
-        savedEur: Math.round((input.quoteEur - maxFairEur) * 100) / 100,
-        sourceName: base.sourceName,
-        sourceUrl: base.sourceUrl,
-        status: base.years === null ? "user_set" : base.status,
+        damageLabel: (f.damage_label as string | null) ?? null,
+        locationDescription: (f.location_description as string | null) ?? null,
+        severity: (f.severity as ClaimLine["severity"]) ?? null,
+        expertSuggestion: (f.expert_suggestion as string | null) ?? null,
+        box: f.box as [number, number, number, number],
+        sourcePhotoUrl: (f.source_photo_url as string | null) ?? null,
+        sourceSha256: (f.source_sha256 as string | null) ?? null,
+        cropUrl: (f.crop_url as string | null) ?? null,
+        cropSha256: (f.crop_sha256 as string | null) ?? null,
+        costSource,
+        costSourceDetail: costDetail,
       });
     }
 

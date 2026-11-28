@@ -65,14 +65,48 @@ export interface Furniture {
   items: string[];
 }
 
-export type MergeStatus = "agreed" | "discrepancy" | "landlord_only" | "tenant_only";
+export type MergeStatus = "agreed" | "different" | "landlord_only" | "tenant_only";
+export type Severity = "minor" | "moderate" | "severe";
+
+/** One AI-localised damage. box2d is Gemini's [ymin, xmin, ymax, xmax] on a 0–1000 scale. */
+export interface Damage {
+  room: string;
+  sourcePhotoId: string;
+  sourcePhotoUrl: string;
+  videoTimestamp: number | null;
+  damageLabel: string;
+  locationDescription: string;
+  severity: Severity;
+  box2d: [number, number, number, number];
+  expertSuggestion: string;
+  itemCategory: string;
+  confidence: number;
+  visibleIn: "landlord" | "tenant" | "both";
+}
+
+export interface MergedItem {
+  room: string;
+  itemKey: string;
+  status: MergeStatus;
+  discrepancyDetected: boolean;
+  damages: Damage[];
+  userActionSuggestion: string;
+  landlordView: string;
+  tenantView: string;
+  note: string;
+}
+
+export interface MergeCounts { agreed: number; different: number; landlordOnly: number; tenantOnly: number }
 
 export interface MergedReport {
   generatedAt: string;
   summary: string;
   aiUsed: boolean;
+  needsManualReview?: boolean;
+  sourceSignature?: string;
+  counts?: MergeCounts;
   debugError?: string;
-  items: { room: string; itemKey: string; status: MergeStatus; landlordView: string; tenantView: string; note: string }[];
+  items: MergedItem[];
 }
 
 export interface Apartment {
@@ -127,7 +161,14 @@ export interface Entry {
   submittedBy: Author;
   aiCostMin: number | null;
   aiCostMax: number | null;
+  fileSha256: string | null;
+  photoMeta: Record<string, PhotoMeta>;
   updatedAt: string;
+}
+
+export interface PhotoMeta {
+  sha256: string;
+  uploadedAt: string;
 }
 
 export interface MetersKeys {
@@ -189,6 +230,25 @@ export interface AuditFinding {
   message: string;
 }
 
+export interface ReportDamage {
+  finding: DamageFinding;
+  label: string;
+  submittedBy: Author;
+  beforeUrl: string | null;
+  afterUrl: string | null;
+  afterSha256: string | null;
+  line: ZeitwertLine | null;
+  costSourceDetail: string | null;
+  response: ClaimResponse | null;
+}
+
+export interface ReportTimelineEvent {
+  label: string;
+  at: string | null;
+  hash: string | null;
+  detail?: string;
+}
+
 export interface ReportPayload {
   apartment: Apartment;
   moveInEntries: Entry[];
@@ -197,12 +257,28 @@ export interface ReportPayload {
   moveOutKeys: MetersKeys | null;
   lines: ZeitwertLine[];
   totals: { demandEur: number; maxFairEur: number; savedEur: number };
+  damages: ReportDamage[];
+  claims: ClaimSnapshot[];
+  responses: ClaimResponse[];
+  timeline: ReportTimelineEvent[];
   generatedAt: string;
 }
 
 export interface ClaimLine extends ZeitwertLine {
   room: string;
   itemKey: string;
+  findingId?: string;
+  damageLabel?: string | null;
+  locationDescription?: string | null;
+  severity?: Severity | null;
+  expertSuggestion?: string | null;
+  box?: [number, number, number, number];
+  sourcePhotoUrl?: string | null;
+  sourceSha256?: string | null;
+  cropUrl?: string | null;
+  cropSha256?: string | null;
+  costSource?: "quote" | "estimate";
+  costSourceDetail?: string;
 }
 
 export interface ClaimSnapshot {
@@ -237,5 +313,23 @@ export interface DamageFinding {
   neutralDescription: string;
   reasoning: string;
   confidence: "low" | "medium" | "high";
+  damageLabel: string | null;
+  locationDescription: string | null;
+  severity: Severity | null;
+  expertSuggestion: string | null;
+  itemCategory: string | null;
+  confidenceScore: number | null;
+  sourcePhotoUrl: string | null;
+  sourceSha256: string | null;
+  videoTimestamp: number | null;
+  cropUrl: string | null;
+  cropSha256: string | null;
+  rejected: boolean;
+  quoteEur: number | null;
+  ageYears: number | null;
+  lifespanKey: string | null;
+  customLifespanYears: number | null;
+  costSource: "quote" | "estimate" | null;
+  costReferenceKey: string | null;
   createdAt: string;
 }

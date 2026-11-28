@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { preparePhoto } from "@/lib/media/preparePhoto";
+import type { UploadedFile } from "@/lib/media/upload";
 import type { Phase } from "@/types/mietproof";
 
 interface PhotoGalleryProps {
@@ -12,10 +13,11 @@ interface PhotoGalleryProps {
   room: string;
   itemKey: string;
   readOnly: boolean;
-  onChange: (photos: string[], replacedIndex?: number) => Promise<void>;
+  stamps?: Record<string, string>;
+  onChange: (photos: string[], replacedIndex?: number, uploaded?: UploadedFile) => Promise<void>;
 }
 
-export function PhotoGallery({ photos, label, apartmentId, phase, room, itemKey, readOnly, onChange }: PhotoGalleryProps) {
+export function PhotoGallery({ photos, label, apartmentId, phase, room, itemKey, readOnly, stamps = {}, onChange }: PhotoGalleryProps) {
   const [busyIndex, setBusyIndex] = useState<number | null>(null);
   const [message, setMessage] = useState("");
 
@@ -26,8 +28,8 @@ export function PhotoGallery({ photos, label, apartmentId, phase, room, itemKey,
     setBusyIndex(index);
     setMessage("");
     try {
-      const url = await preparePhoto(file, apartmentId, phase, room, itemKey);
-      await onChange(photos.map((p, i) => (i === index ? url : p)), index);
+      const uploaded = await preparePhoto(file, apartmentId, phase, room, itemKey);
+      await onChange(photos.map((p, i) => (i === index ? uploaded.url : p)), index, uploaded);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not replace the photo.");
     } finally {
@@ -52,6 +54,7 @@ export function PhotoGallery({ photos, label, apartmentId, phase, room, itemKey,
         {photos.map((url, index) => (
           <li key={`${url}-${index}`} className={busyIndex === index ? "is-busy" : ""}>
             <a href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={`${label}, photo ${index + 1}`} /></a>
+            {stamps[url] && <span className="photo-stamp">{stamps[url]}</span>}
             {!readOnly && (
               <div className="gallery-actions">
                 <label className="mini-button">

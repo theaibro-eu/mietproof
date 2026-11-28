@@ -8,7 +8,7 @@ import { describeProperty } from "@/lib/engine/propertyLayout";
 import { handoverStatus } from "@/lib/engine/roles";
 import { setActiveApartmentId } from "@/lib/session/activeApartment";
 import { getTenantUser, setTenantUser, subscribeSession } from "@/lib/session/tenantUser";
-import { forgetDeviceSession, getDeviceSession, type DeviceTenancy } from "@/lib/session/deviceSession";
+import { forgetDeviceSession, getDeviceSession } from "@/lib/session/deviceSession";
 import { clearActiveApartment } from "@/lib/session/activeApartment";
 import { setRole } from "@/lib/session/role";
 import type { Apartment } from "@/types/mietproof";
@@ -17,16 +17,11 @@ export default function TenantHome() {
   const router = useRouter();
   const user = useSyncExternalStore(subscribeSession, getTenantUser, () => null);
   const [apartments, setApartments] = useState<Apartment[] | null>(null);
-  const [tenancies, setTenancies] = useState<DeviceTenancy[]>([]);
-  const [sharedApartments, setSharedApartments] = useState<Apartment[]>([]);
+  const tenancyIds = useSyncExternalStore(subscribeSession, () => (getDeviceSession()?.tenancies ?? []).map((t) => t.tenancyId).join(","), () => "");
+  const [loadedShared, setLoadedShared] = useState<{ key: string; list: Apartment[] }>({ key: "", list: [] });
+  const sharedApartments = tenancyIds && loadedShared.key === tenancyIds ? loadedShared.list : [];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const update = () => setTenancies(getDeviceSession()?.tenancies ?? []);
-    update();
-    return subscribeSession(update);
-  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -37,15 +32,14 @@ export default function TenantHome() {
   }, [user]);
 
   useEffect(() => {
-    const ids = tenancies.map((tenancy) => tenancy.tenancyId);
-    if (ids.length === 0) { setSharedApartments([]); return; }
+    if (!tenancyIds) return;
     let active = true;
-    void listApartments(ids).then((list) => { if (active) setSharedApartments(list); })
+    void listApartments(tenancyIds.split(",")).then((list) => { if (active) setLoadedShared({ key: tenancyIds, list }); })
       .catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : "Could not load your rentals."); });
     return () => { active = false; };
-  }, [tenancies]);
+  }, [tenancyIds]);
 
-  if (!user && tenancies.length === 0) {
+  if (!user && !tenancyIds) {
     return (
       <main className="page-shell wizard-shell">
         <section className="wizard-panel"><h1>Tenant portal</h1><p className="subtle">Open a rental with your landlord’s access code or continue to your independent reports.</p><Link className="primary-button full-width" href="/tenant/join">Open my rental</Link><Link className="secondary-button full-width" href="/tenant/independent">Independent tenant sign in</Link></section>

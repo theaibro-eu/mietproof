@@ -1,6 +1,6 @@
 import { assertPhaseUnlocked } from "@/lib/db/apartments";
 import { getSupabaseClient } from "@/lib/db/supabase";
-import type { Author, Classification, Entry, MetersKeys, Phase } from "@/types/mietproof";
+import type { Author, Classification, Entry, MetersKeys, Phase, PhotoMeta } from "@/types/mietproof";
 
 interface EntryRow {
   id: string;
@@ -25,6 +25,8 @@ interface EntryRow {
   submitted_by?: Author | null;
   ai_cost_min?: number | null;
   ai_cost_max?: number | null;
+  file_sha256?: string | null;
+  photo_meta?: Record<string, PhotoMeta> | null;
   updated_at: string;
 }
 
@@ -88,14 +90,27 @@ export async function upsertEntry(entry: EntryUpsert): Promise<Entry> {
     record.photo_url = entry.photoUrl;
     record.photo_urls = entry.photoUrl ? [entry.photoUrl] : [];
   }
+  if (entry.photoMeta !== undefined) {
+    const urls = (record.photo_urls as string[] | undefined) ?? Object.keys(entry.photoMeta);
+    const kept = Object.fromEntries(Object.entries(entry.photoMeta).filter(([url]) => urls.includes(url)));
+    record.photo_meta = kept;
+    const last = urls.at(-1);
+    record.file_sha256 = last ? kept[last]?.sha256 ?? null : null;
+  }
 
-  const { data, error } = await getSupabaseClient()
+  const supabase = getSupabaseClient();
+  let result = await supabase
     .from("entries")
     .upsert(record, { onConflict: "apartment_id,phase,room,item_key,submitted_by" })
     .select("*")
     .single();
-  if (error) throw error;
-  return mapEntry(data as EntryRow);
+  if (result.error && "photo_meta" in record && (result.error.code === "PGRST204" || /photo_meta/.test(result.error.message))) {
+    // Pre-008 databases have no photo_meta column; keep saving the photo itself.
+    delete record.photo_meta;
+    result = await supabase.from("entries").upsert(record, { onConflict: "apartment_id,phase,room,item_key,submitted_by" }).select("*").single();
+  }
+  if (result.error) throw result.error;
+  return mapEntry(result.data as EntryRow);
 }
 
 export async function getMetersKeys(apartmentId: string, phase: Phase): Promise<MetersKeys | null> {
@@ -204,6 +219,8 @@ function mapEntry(row: EntryRow): Entry {
     submittedBy: row.submitted_by ?? "landlord",
     aiCostMin: row.ai_cost_min == null ? null : Number(row.ai_cost_min),
     aiCostMax: row.ai_cost_max == null ? null : Number(row.ai_cost_max),
+    fileSha256: row.file_sha256 ?? null,
+    photoMeta: row.photo_meta && typeof row.photo_meta === "object" ? row.photo_meta : {},
     updatedAt: row.updated_at,
   };
 }
