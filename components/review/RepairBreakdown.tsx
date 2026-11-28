@@ -107,7 +107,7 @@ export function RepairBreakdown({ fields, breakdown, readOnly, moveInPhotoUrl, o
 
       <table className="cost-table">
         <tbody>
-          <tr><th scope="row">Pro (contractor)</th><td>{estimate ? rangeText(estimate.pro) : "Enter a quote"}</td></tr>
+          <tr><th scope="row">Pro (contractor)</th><td>{origin === "quote" && cost ? `${rangeText(cost.range)} (quote)` : estimate ? rangeText(estimate.pro) : "Enter a quote"}</td></tr>
           <tr><th scope="row">DIY (materials only)</th><td>{estimate ? (estimate.materials > 0 ? eurText(estimate.materials) : "Not included") : "—"}</td></tr>
           <tr><th scope="row">Cost source</th><td>
             {origin === "quote" && <span className="origin-tag">Quote</span>}

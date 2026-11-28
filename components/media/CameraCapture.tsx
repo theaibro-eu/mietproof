@@ -46,6 +46,8 @@ export function CameraCapture({ apartmentId, phase, room, itemKey, readOnly, has
     void handle(file).catch(() => undefined);
   };
 
+  if (readOnly) return null;
+
   return (
     <div className="camera-control">
       {matchPhotoUrl && !readOnly && (

@@ -9,3 +9,8 @@ export function enforceMoveInBaseline(classification: AiDamageClass, referenceId
   const ref = referenceId?.trim().toUpperCase() ?? "";
   return ref && moveInIds.includes(ref) ? "new_damage" : "no_move_in_baseline";
 }
+
+/** Second opinion: a new damage whose area a separate Move-In-only check could not find loses its baseline. Unknown keeps the class. */
+export function applyVisibilityCheck(classification: AiDamageClass, visibleInMoveIn: boolean | undefined): AiDamageClass {
+  return classification === "new_damage" && visibleInMoveIn === false ? "no_move_in_baseline" : classification;
+}

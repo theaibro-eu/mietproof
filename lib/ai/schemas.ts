@@ -143,6 +143,25 @@ const MOVE_OUT_DAMAGE_JSON_SCHEMA = {
   required: ["source_photo_id", "video_timestamp", "box_2d", "title", "location", "estimated_size", "classification", "move_in_reference_photo_id", "confidence", "severity", "classification_reason", "repair_plan", "item_category", "category", "surface"],
 };
 
+export const baselineCheckSchema = z.object({
+  items: z.array(z.object({ index: z.number().int(), visible: z.boolean() })),
+});
+
+export const BASELINE_CHECK_SCHEMA = {
+  type: "object",
+  properties: {
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { index: { type: "integer" }, visible: { type: "boolean" } },
+        required: ["index", "visible"],
+      },
+    },
+  },
+  required: ["items"],
+};
+
 export const DIFF_SCHEMA = {
   type: "object",
   properties: {
