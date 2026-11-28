@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { getActiveApartmentId } from "@/lib/session/activeApartment";
 import { getRole, setRole, subscribeSession } from "@/lib/session/role";
 import { getTenantUser } from "@/lib/session/tenantUser";
+import { clearActiveApartment } from "@/lib/session/activeApartment";
+import { forgetDeviceSession, getDeviceSession } from "@/lib/session/deviceSession";
+import { applyTheme, getTheme, setTheme, type ThemeChoice } from "@/lib/session/theme";
 import type { Role } from "@/types/mietproof";
 
 interface NavItem { label: string; href: string | null; match: (path: string) => boolean }
@@ -17,14 +20,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const role = useSyncExternalStore(subscribeSession, getRole, () => "tenant" as Role);
   const storedId = useSyncExternalStore(subscribeSession, getActiveApartmentId, () => null);
   const tenantUser = useSyncExternalStore(subscribeSession, getTenantUser, () => null);
+  const hasJoinedRental = useSyncExternalStore(subscribeSession, () => Boolean(getDeviceSession()?.tenancies.length), () => false);
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [personName, setPersonName] = useState("Tenant");
+  const [theme, setThemeChoice] = useState<ThemeChoice>("system");
   const open = openOn === pathname;
   const setOpen = (value: boolean) => setOpenOn(value ? pathname : null);
 
   const id = params.id ?? storedId;
   const apt = (suffix: string) => (id ? `/apartment/${id}${suffix}` : null);
-  const listHref = role === "landlord" ? "/landlord" : tenantUser ? "/tenant/home" : "/tenant";
+  const listHref = role === "landlord" ? "/landlord" : tenantUser || hasJoinedRental ? "/tenant/home" : "/tenant";
+
+  useEffect(() => {
+    const session = getDeviceSession();
+    const activeTenant = session?.tenancies.find((tenancy) => tenancy.tenancyId === storedId);
+    setPersonName(role === "landlord" ? "Landlord" : activeTenant?.tenantName ?? tenantUser ?? "Tenant");
+    const savedTheme = getTheme();
+    setThemeChoice(savedTheme);
+    applyTheme(savedTheme);
+    const onThemeChange = () => applyTheme(getTheme());
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    media.addEventListener("change", onThemeChange);
+    return () => media.removeEventListener("change", onThemeChange);
+  }, [role, storedId, tenantUser]);
 
   const items: NavItem[] = [
     { label: "Dashboard", href: apt("") ?? listHref, match: (p) => /^\/apartment\/[^/]+\/?$/.test(p) },
@@ -39,7 +59,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   function switchRole() {
     const next: Role = role === "landlord" ? "tenant" : "landlord";
     setRole(next);
-    router.push(next === "landlord" ? "/landlord" : "/tenant");
+    const hasTenantAccess = Boolean(getDeviceSession()?.tenancies.length || tenantUser);
+    router.push(next === "landlord" ? "/landlord" : hasTenantAccess ? "/tenant/home" : "/tenant");
+    setProfileOpen(false);
+  }
+
+  function logOut() {
+    forgetDeviceSession();
+    clearActiveApartment();
+    router.push("/");
+    setProfileOpen(false);
+  }
+
+  function chooseTheme(value: ThemeChoice) {
+    setThemeChoice(value);
+    setTheme(value);
   }
 
   return (
@@ -69,8 +103,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <p className="sidebar-role">Signed in as <strong>{role === "landlord" ? "Landlord" : tenantUser ? `Tenant · ${tenantUser}` : "Tenant"}</strong></p>
-          <button className="secondary-button full-width" type="button" onClick={switchRole}>Switch to {role === "landlord" ? "Tenant" : "Landlord"}</button>
+          <button className="profile-button" type="button" aria-expanded={profileOpen} aria-haspopup="menu" onClick={() => setProfileOpen((value) => !value)}>
+            <span className="profile-avatar" aria-hidden="true">{personName.slice(0, 1).toUpperCase()}</span>
+            <span><strong>{personName}</strong><small>{role === "landlord" ? "Landlord" : "Tenant"}</small></span>
+            <span aria-hidden="true">⋯</span>
+          </button>
+          {profileOpen && <div className="profile-menu" role="menu" aria-label="Profile menu">
+            <div className="theme-menu" role="group" aria-label="Theme">
+              <span>Theme</span>
+              {(["light", "dark", "system"] as ThemeChoice[]).map((value) => <button key={value} type="button" role="menuitemradio" aria-checked={theme === value} onClick={() => chooseTheme(value)}>{value[0].toUpperCase()}{value.slice(1)}</button>)}
+            </div>
+            <button type="button" role="menuitem" onClick={switchRole}>Switch role</button>
+            <button type="button" role="menuitem" onClick={logOut}>Log out of this device</button>
+          </div>}
         </div>
       </aside>
 

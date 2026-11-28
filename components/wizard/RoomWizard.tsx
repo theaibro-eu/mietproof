@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getApartment } from "@/lib/db/apartments";
+import { updatePropertySetup } from "@/lib/db/apartments";
 import { getEntries } from "@/lib/db/inspections";
-import { checklistFor, getRooms, isSetupDone, roomStatus, type RoomStatus } from "@/lib/engine/propertyLayout";
+import { checklistFor, getRooms, isSetupDone, roomStatus, slugify, type RoomStatus } from "@/lib/engine/propertyLayout";
+import { specificItemOptions } from "@/data/roomTemplates";
 import { authorForRole, primaryAuthor } from "@/lib/engine/roles";
 import { getRole } from "@/lib/session/role";
-import type { Apartment, Author, Entry, Phase } from "@/types/mietproof";
+import type { Apartment, Author, ChecklistItem, Entry, Phase } from "@/types/mietproof";
 import { WalkthroughCapture } from "@/components/media/WalkthroughCapture";
 import { useAuthor } from "@/components/shell/useAuthor";
-import { MetersKeysStep } from "@/components/wizard/MetersKeysStep";
 import { RoomStep } from "@/components/wizard/RoomStep";
 import { WizardProgress } from "@/components/wizard/WizardProgress";
 
@@ -29,6 +30,9 @@ export function RoomWizard() {
   const [error, setError] = useState("");
   const [loadedRoom, setLoadedRoom] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [itemPicker, setItemPicker] = useState("");
+  const [customItemLabel, setCustomItemLabel] = useState("");
+  const [savingItems, setSavingItems] = useState(false);
   const { author, isPrimary } = useAuthor(apartment);
 
   useEffect(() => {
@@ -56,7 +60,7 @@ export function RoomWizard() {
   if (!apartment || loadedRoom !== roomSlug) return <main className="page-shell"><p>Loading inspection…</p></main>;
 
   const checklist = checklistFor(getRooms(apartment));
-  const slugs = [...checklist.map((r) => r.slug), METERS];
+  const slugs = checklist.map((r) => r.slug);
   const roomIndex = slugs.indexOf(roomSlug);
   if (roomIndex < 0) {
     return <main className="page-shell"><p className="notice notice-warning">This room is not in your room list.</p><a className="text-link" href={`/apartment/${id}/setup?step=rooms`}>Edit rooms</a></main>;
@@ -66,16 +70,51 @@ export function RoomWizard() {
   }
 
   const isLocked = isPrimary && (phase === "move_in" ? Boolean(apartment.moveInLockedAt) : Boolean(apartment.moveOutLockedAt));
-  const current = roomSlug === METERS ? null : checklist[roomIndex];
+  const current = checklist[roomIndex];
+  const currentPropertyRoom = current ? getRooms(apartment).find((room) => room.slug === current.slug) : undefined;
   const reviewHref = `/apartment/${id}/${phase}/review`;
   const hrefFor = (slug: string) => `/apartment/${id}/${phase}/${slug}`;
   const goNext = () => router.push(slugs[roomIndex + 1] ? hrefFor(slugs[roomIndex + 1]) : reviewHref);
   const goBack = () => router.push(roomIndex > 0 ? hrefFor(slugs[roomIndex - 1]) : `/apartment/${id}`);
 
+  async function saveSpecificItems(items: ChecklistItem[]) {
+    if (!currentPropertyRoom || !apartment) return;
+    setSavingItems(true);
+    setError("");
+    try {
+      const rooms = getRooms(apartment).map((room) => room.slug === currentPropertyRoom.slug ? { ...room, selectedItems: items } : room);
+      setApartment(await updatePropertySetup(id, { rooms }));
+      setItemPicker("");
+      setCustomItemLabel("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add this item.");
+    } finally {
+      setSavingItems(false);
+    }
+  }
+
+  function chooseSpecificItem(itemKey: string) {
+    setItemPicker(itemKey);
+    if (!current) return;
+    const option = specificItemOptions.find((item) => item.key === itemKey);
+    if (!option || itemKey === "other") return;
+    void saveSpecificItems([...current.items.filter((item) => item.key !== "overview"), option]);
+  }
+
+  function addCustomItem(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!current || !customItemLabel.trim()) return;
+    const label = customItemLabel.trim().slice(0, 60);
+    const baseKey = `other-${slugify(label)}`;
+    let key = baseKey;
+    for (let suffix = 2; current.items.some((item) => item.key === key); suffix += 1) key = `${baseKey}-${suffix}`;
+    void saveSpecificItems([...current.items.filter((item) => item.key !== "overview"), { key, label, kind: "photo" }]);
+  }
+
   return (
     <main className="page-shell wizard-shell">
       <a className="text-link back-link" href={`/apartment/${id}`}>← Apartment overview</a>
-      <WizardProgress roomNumber={roomIndex + 1} roomCount={slugs.length} roomTitle={current?.title ?? "Meters and keys"} />
+      <WizardProgress roomNumber={roomIndex + 1} roomCount={slugs.length} roomTitle={current.title} />
 
       <nav className="room-strip" aria-label="Rooms">
         {checklist.map((room) => {
@@ -86,7 +125,6 @@ export function RoomWizard() {
             </a>
           );
         })}
-        <a href={hrefFor(METERS)} className={`room-chip${roomSlug === METERS ? " current" : ""}`}>🔑 Meters & keys</a>
       </nav>
 
       {isLocked && <p className="notice notice-success">This phase is locked and read-only.</p>}
@@ -101,6 +139,23 @@ export function RoomWizard() {
             <ul>{current.tips.map((tip) => <li key={tip}>{tip}</li>)}</ul>
             <p className="subtle">You can add several photos per item from different angles. Everything saves automatically.</p>
           </details>
+          {phase === "move_in" && isPrimary && !isLocked && currentPropertyRoom && (
+            <section className="specific-item-picker">
+              <label htmlFor={`specific-item-${current.slug}`}>Add a specific item</label>
+              <select id={`specific-item-${current.slug}`} className="select" value={itemPicker} disabled={savingItems} onChange={(event) => chooseSpecificItem(event.target.value)}>
+                <option value="">Choose an item…</option>
+                {specificItemOptions.filter((item) => item.key === "other" || !current.items.some((selected) => selected.key === item.key)).map((item) => (
+                  <option key={item.key} value={item.key}>{item.label}</option>
+                ))}
+              </select>
+              {itemPicker === "other" && <form className="custom-item-form" onSubmit={addCustomItem}>
+                <label htmlFor={`custom-item-${current.slug}`}>Item name</label>
+                <div className="rename-form"><input id={`custom-item-${current.slug}`} maxLength={60} value={customItemLabel} onChange={(event) => setCustomItemLabel(event.target.value)} />
+                  <button className="secondary-button" type="submit" disabled={savingItems || !customItemLabel.trim()}>Add</button></div>
+              </form>}
+              {savingItems && <p className="save-status" role="status">Adding item…</p>}
+            </section>
+          )}
           {!isLocked && (
             <details className="details-toggle">
               <summary>Capture this room with video or photos</summary>
@@ -122,9 +177,7 @@ export function RoomWizard() {
             onNext={goNext}
           />
         </section>
-      ) : (
-        <MetersKeysStep apartmentId={id} phase={phase} readOnly={isLocked} onNext={() => router.push(reviewHref)} />
-      )}
+      ) : null}
 
       <div className="nav-row">
         <button className="secondary-button" type="button" onClick={goBack}>← Back</button>

@@ -87,14 +87,34 @@ export const roomTemplates: Record<RoomType, RoomTemplate> = {
   cellar: { label: "Cellar compartment", emoji: "🗝️", items: [overview, { key: "door", label: "Door and lock", kind: "photo+check" }], tips: ["Photograph the compartment with its number visible."] },
   office: { label: "Home office", emoji: "💻", items: [overview, walls, floor, windowCheck, door], tips: roomTips },
   laundry: { label: "Laundry room", emoji: "🧺", items: [overview, walls, floor], tips: ["Photograph from the door, then any machines that belong to the flat."] },
+  common_space: { label: "Common space", emoji: "🏢", items: [overview], tips: ["Stand at the entrance and photograph the full shared space."] },
   garage: { label: "Garage", emoji: "🚗", items: [overview, floor, { key: "gate", label: "Garage door works", kind: "photo+check" }], tips: ["Photograph the whole garage and the door from inside."] },
   garden: { label: "Garden", emoji: "🌳", items: [overview, { key: "lawn", label: "Lawn and plants", kind: "photo" }, { key: "fence", label: "Fence", kind: "photo" }], tips: ["Walk to a corner and photograph the whole garden."] },
   other: { label: "Other space", emoji: "➕", items: [overview, walls, floor], tips: roomTips },
 };
 
+export const specificItemOptions: ChecklistItem[] = [
+  { key: "floor", label: "Floor", kind: "photo", lifespanKey: "floor_user" },
+  { key: "walls", label: "Walls", kind: "photo", lifespanKey: "wall_paint" },
+  { key: "ceiling", label: "Ceiling", kind: "photo" },
+  { key: "window", label: "Window", kind: "photo" },
+  { key: "door", label: "Door", kind: "photo", lifespanKey: "interior_door" },
+  { key: "sink", label: "Sink", kind: "photo", lifespanKey: "washbasin" },
+  { key: "faucet", label: "Faucet", kind: "photo" },
+  { key: "worktop", label: "Worktop", kind: "photo" },
+  { key: "stove", label: "Stove", kind: "photo" },
+  { key: "cabinets_handles", label: "Cabinets & handles", kind: "photo" },
+  { key: "shower_bath", label: "Shower/Bath", kind: "photo" },
+  { key: "toilet", label: "Toilet", kind: "photo" },
+  { key: "tiles", label: "Tiles", kind: "photo" },
+  { key: "radiator", label: "Radiator", kind: "photo" },
+  { key: "light_fixtures", label: "Light fixtures", kind: "photo" },
+  { key: "other", label: "Other", kind: "photo" },
+];
+
 export const addableRoomTypes: RoomType[] = [
   "bedroom", "living_room", "kitchen", "kitchen_area", "bathroom", "toilet", "hallway",
-  "balcony", "terrace", "storage", "cellar", "office", "laundry", "garage", "garden", "other",
+  "balcony", "terrace", "storage", "cellar", "office", "laundry", "common_space", "garage", "garden", "other",
 ];
 
 export const propertyTypes: { type: PropertyType; label: string; hint: string; emoji: string }[] = [

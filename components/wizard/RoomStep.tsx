@@ -6,11 +6,13 @@ import { CameraCapture } from "@/components/media/CameraCapture";
 import { PhotoGallery } from "@/components/media/PhotoGallery";
 import { RetakeNotice } from "@/components/media/RetakeNotice";
 import { VideoCapture } from "@/components/media/VideoCapture";
-import { DiffSuggestionCard, nextClassification } from "@/components/review/DiffSuggestionCard";
+import { nextClassification } from "@/components/review/DiffSuggestionCard";
+import { FindingSuggestionList } from "@/components/review/FindingSuggestionList";
 import { FunctionalCheck } from "@/components/wizard/FunctionalCheck";
 import { upsertEntry } from "@/lib/db/inspections";
-import { getPendingSuggestions, setPendingSuggestion, type PendingSuggestion } from "@/lib/session/pendingSuggestions";
-import type { Author, ChecklistItem, Classification, Entry, Phase } from "@/types/mietproof";
+import { createFinding, getFindings, updateFinding } from "@/lib/db/findings";
+import { getPendingSuggestions, setPendingSuggestion, type PendingFinding, type PendingSuggestion } from "@/lib/session/pendingSuggestions";
+import type { Author, ChecklistItem, Classification, DamageFinding, Entry, Phase } from "@/types/mietproof";
 
 type SavePatch = Partial<Pick<Entry, "photoUrls" | "checkOk" | "note" | "confirmed" | "videoUrl" | "videoThumbUrl">>;
 
@@ -31,7 +33,13 @@ interface RoomStepProps {
 export async function requestDiff(apartmentId: string, room: string, itemKey: string, note: string): Promise<PendingSuggestion> {
   const res = await fetch("/api/ai/diff", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apartmentId, room, itemKey, note }) });
   if (!res.ok) throw new Error("Comparison failed.");
-  return (await res.json()) as PendingSuggestion;
+  const result = await res.json() as PendingSuggestion;
+  return { ...result, findings: result.findings.map((finding) => ({
+    ...finding,
+    id: crypto.randomUUID(),
+    aiClassification: finding.classification,
+    confirmed: false,
+  })) };
 }
 
 export function RoomStep({ apartmentId, phase, author, room, items, entries, moveInEntries, readOnly, isPrimary, onEntrySaved, onNext }: RoomStepProps) {
@@ -40,11 +48,20 @@ export function RoomStep({ apartmentId, phase, author, room, items, entries, mov
   const [notes, setNotes] = useState(() => Object.fromEntries(entries.map((entry) => [entry.itemKey, entry.note ?? ""])));
   const [statusByKey, setStatusByKey] = useState<Record<string, string>>({});
   const [suggestions, setSuggestions] = useState<Record<string, PendingSuggestion>>({});
+  const [savedFindings, setSavedFindings] = useState<Record<string, DamageFinding[]>>({});
+  const [activeFindingId, setActiveFindingId] = useState<string | null>(null);
   const [aiStatus, setAiStatus] = useState<Record<string, string>>({});
   const [retake, setRetake] = useState<Record<string, string>>({});
   const timers = useRef(new Map<string, number>());
 
   useEffect(() => { setSuggestions(getPendingSuggestions(apartmentId)); }, [apartmentId]);
+  useEffect(() => {
+    let active = true;
+    void Promise.all(entries.map(async (entry) => [entry.itemKey, await getFindings(entry.id)] as const))
+      .then((loaded) => { if (active) setSavedFindings(Object.fromEntries(loaded)); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [entries]);
   useEffect(() => () => { for (const timer of timers.current.values()) window.clearTimeout(timer); }, []);
 
   const suggestionKey = (itemKey: string) => `${room}/${itemKey}`;
@@ -93,9 +110,10 @@ export function RoomStep({ apartmentId, phase, author, room, items, entries, mov
         setAiStatus((s) => ({ ...s, [item.key]: "Comparing with Move-In…" }));
         storeSuggestion(item.key, await requestDiff(apartmentId, room, item.key, notes[item.key] ?? ""));
       }
-    } catch {
+    } catch (error) {
       if (phase === "move_out" && isPrimary) {
-        storeSuggestion(item.key, { classification: "NORMAL_WEAR", neutralDescription: notes[item.key] ?? "", reasoning: "AI unavailable – please decide", confidence: "low", additionalPhotoRequest: null });
+        storeSuggestion(item.key, { sameView: false, viewAdvice: "AI unavailable – please decide", findings: [], ignoredChanges: [],
+          ...(process.env.NODE_ENV !== "production" ? { debugError: error instanceof Error ? error.message : String(error) } : {}) });
       }
     } finally {
       setAiStatus((s) => ({ ...s, [item.key]: "" }));
@@ -108,36 +126,31 @@ export function RoomStep({ apartmentId, phase, author, room, items, entries, mov
     else if (photos.length === 0) storeSuggestion(item.key, null);
   }
 
-  async function accept(item: ChecklistItem, suggestion: PendingSuggestion) {
-    const current = latest.current.get(item.key);
-    const saved = await upsertEntry({
-      apartmentId, phase, room, itemKey: item.key, submittedBy: author,
-      aiClassification: suggestion.classification,
-      aiDescription: suggestion.neutralDescription,
-      aiReasoning: suggestion.reasoning,
-      classification: suggestion.classification,
-      confirmed: true,
-      aiCostMin: suggestion.costMinEur ?? null,
-      aiCostMax: suggestion.costMaxEur ?? null,
-      lifespanKey: current?.lifespanKey ?? item.lifespanKey ?? suggestion.itemCategory ?? null,
-    });
-    storeEntry(saved);
-    storeSuggestion(item.key, null);
+  async function acceptFinding(itemKey: string, finding: PendingFinding) {
+    const entry = latest.current.get(itemKey);
+    const suggestion = suggestions[suggestionKey(itemKey)];
+    if (!entry || !suggestion) return;
+    let savedId = finding.savedId;
+    if (savedId) {
+      await updateFinding(savedId, finding.classification, true);
+    } else {
+      const saved = await createFinding(entry.id, { category: finding.category, surface: finding.surface, box: finding.box,
+        aiClassification: finding.aiClassification, classification: finding.classification, confirmed: true,
+        neutralDescription: finding.neutralDescription, reasoning: finding.reasoning, confidence: finding.confidence });
+      savedId = saved.id;
+      setSavedFindings((all) => ({ ...all, [itemKey]: [...(all[itemKey] ?? []), saved] }));
+    }
+    const accepted = { ...finding, savedId, confirmed: true };
+    storeSuggestion(itemKey, { ...suggestion, findings: (suggestion.findings ?? []).map((item) => item.id === finding.id ? accepted : item) });
   }
 
-  function change(item: ChecklistItem, value: Classification, suggestion: PendingSuggestion | undefined) {
-    const current = latest.current.get(item.key);
-    storeSuggestion(item.key, {
-      classification: nextClassification(value),
-      neutralDescription: suggestion?.neutralDescription ?? current?.aiDescription ?? "",
-      reasoning: "Changed by you",
-      confidence: suggestion?.confidence ?? "low",
-      additionalPhotoRequest: null,
-    });
-    if (current?.confirmed) {
-      storeEntry({ ...current, confirmed: false });
-      void upsertEntry({ apartmentId, phase, room, itemKey: item.key, submittedBy: author, confirmed: false }).catch(() => undefined);
-    }
+  function changeFinding(itemKey: string, finding: PendingFinding) {
+    const suggestion = suggestions[suggestionKey(itemKey)];
+    if (!suggestion) return;
+    const classification = nextClassification(finding.classification);
+    if (finding.savedId) void updateFinding(finding.savedId, classification, false).catch(() => undefined);
+    storeSuggestion(itemKey, { ...suggestion, findings: (suggestion.findings ?? []).map((item) => item.id === finding.id
+      ? { ...item, classification, reasoning: "Changed by you", confirmed: false } : item) });
   }
 
   function changeNote(itemKey: string, note: string) {
@@ -170,6 +183,8 @@ export function RoomStep({ apartmentId, phase, author, room, items, entries, mov
         const done = (!needsPhoto || photos.length > 0) && (!needsCheck || entry?.checkOk != null);
         const moveIn = moveInEntries.find((e) => e.room === room && e.itemKey === item.key);
         const suggestion = suggestions[suggestionKey(item.key)];
+        const saved = savedFindings[item.key] ?? [];
+        const displayedFindings: PendingFinding[] = suggestion?.findings ?? saved.map((finding) => ({ ...finding, id: finding.id, savedId: finding.id }));
         return (
           <article className={`item-card${done ? " item-done" : ""}`} key={item.key} id={item.key}>
             <div className="item-heading">
@@ -178,7 +193,8 @@ export function RoomStep({ apartmentId, phase, author, room, items, entries, mov
               {done && <span className="saved-mark">✓ Done</span>}
             </div>
             {needsPhoto && phase === "move_out" && (
-              <BeforeAfterPair label={item.label} beforeUrl={moveIn?.photoUrls[0] ?? null} afterUrl={photos.at(-1) ?? null} />
+              <BeforeAfterPair label={item.label} beforeUrl={moveIn?.photoUrls[0] ?? null} afterUrl={photos.at(-1) ?? null}
+                findings={displayedFindings} activeFindingId={activeFindingId} onSelectFinding={setActiveFindingId} />
             )}
             {needsPhoto && (
               <>
@@ -190,14 +206,18 @@ export function RoomStep({ apartmentId, phase, author, room, items, entries, mov
             )}
             {retake[item.key] && <RetakeNotice message={retake[item.key]} />}
             {aiStatus[item.key] && <p className="save-status"><span className="spinner" /> {aiStatus[item.key]}</p>}
-            {phase === "move_out" && isPrimary && needsPhoto && (suggestion ? (
-              <DiffSuggestionCard classification={suggestion.classification} description={suggestion.neutralDescription} reasoning={suggestion.reasoning} confidence={suggestion.confidence}
-                additionalPhotoRequest={suggestion.additionalPhotoRequest ?? null} confirmed={false} readOnly={readOnly}
-                onAccept={() => void accept(item, suggestion).catch(() => undefined)} onChange={() => change(item, suggestion.classification, suggestion)} />
-            ) : entry?.classification ? (
-              <DiffSuggestionCard classification={entry.classification} description={entry.aiDescription ?? ""} reasoning="" confirmed={entry.confirmed} readOnly={readOnly}
-                onAccept={() => undefined} onChange={() => change(item, entry.classification as Classification, undefined)} />
-            ) : null)}
+            {phase === "move_out" && isPrimary && needsPhoto && suggestion && (
+              <>
+                {suggestion.sameView
+                  ? suggestion.findings?.length
+                    ? <FindingSuggestionList findings={displayedFindings} readOnly={readOnly} onFocus={setActiveFindingId}
+                        onAccept={(finding) => void acceptFinding(item.key, finding).catch(() => undefined)} onChange={(finding) => changeFinding(item.key, finding)} />
+                    : <p className="notice notice-success">No damage findings for this comparison.</p>
+                  : <p className="photo-request">Match this view: {suggestion.viewAdvice || "Retake the Move-Out photo from the Move-In angle."}</p>}
+                {suggestion.debugError && <p className="ai-debug-error subtle">{suggestion.debugError}</p>}
+                {!!suggestion.ignoredChanges?.length && <details className="details-toggle"><summary>Ignored (moved items)</summary><ul>{suggestion.ignoredChanges.map((change, i) => <li key={`${change}-${i}`}>{change}</li>)}</ul></details>}
+              </>
+            )}
             {needsCheck && (
               <FunctionalCheck label={item.label} value={entry?.checkOk ?? null} readOnly={readOnly}
                 onChange={(value) => void save(item.key, { checkOk: value }).catch(() => undefined)} />

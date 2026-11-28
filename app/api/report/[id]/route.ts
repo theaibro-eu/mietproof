@@ -18,7 +18,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   try {
     const apartment = await getApartment(parsed.data);
     const by = primaryAuthor(apartment);
-    const [moveInEntries, moveOutEntries, moveInMetersKeys, moveOutMetersKeys] = await Promise.all([
+    const [moveInEntries, moveOutEntries, moveInKeys, moveOutKeys] = await Promise.all([
       getEntries(parsed.data, "move_in", by),
       getEntries(parsed.data, "move_out", by),
       getMetersKeys(parsed.data, "move_in"),
@@ -31,8 +31,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       apartment,
       moveInEntries,
       moveOutEntries,
-      moveInMetersKeys,
-      moveOutMetersKeys,
+      moveInKeys,
+      moveOutKeys,
       lines,
       totals: totals(lines),
       generatedAt: new Date().toISOString(),

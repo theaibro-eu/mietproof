@@ -42,6 +42,7 @@ export function PropertySetup() {
   const [unitNumber, setUnitNumber] = useState("");
   const [roomNumber, setRoomNumber] = useState("");
   const [address, setAddress] = useState("");
+  const [landlordName, setLandlordName] = useState("");
   const [furniture, setFurniture] = useState<Furniture>({ furnished: null, items: [] });
   const [rooms, setRooms] = useState<PropertyRoom[]>([]);
   const [customized, setCustomized] = useState(false);
@@ -74,6 +75,7 @@ export function PropertySetup() {
       setUnitNumber(apt.unitNumber ?? "");
       setRoomNumber(apt.roomNumber ?? "");
       setAddress(apt.address ?? "");
+      setLandlordName(apt.landlordName ?? "");
       setFurniture(apt.furniture);
       setRooms(apt.rooms);
       setCustomized(apt.propertyDetails.roomsCustomized);
@@ -146,15 +148,17 @@ export function PropertySetup() {
     if (kind) saveStructure({ kind, bedrooms, washrooms, spaces: next }, true);
   }
 
-  function saveUnit(patch: { unitNumber?: string; roomNumber?: string; address?: string; furniture?: Furniture }) {
+  function saveUnit(patch: { unitNumber?: string; roomNumber?: string; address?: string; landlordName?: string; furniture?: Furniture }) {
     if (patch.unitNumber !== undefined) setUnitNumber(patch.unitNumber);
     if (patch.roomNumber !== undefined) setRoomNumber(patch.roomNumber);
     if (patch.address !== undefined) setAddress(patch.address);
+    if (patch.landlordName !== undefined) setLandlordName(patch.landlordName);
     if (patch.furniture) setFurniture(patch.furniture);
     persist({
       unitNumber: (patch.unitNumber ?? unitNumber).trim() || null,
       roomNumber: (patch.roomNumber ?? roomNumber).trim() || null,
       address: (patch.address ?? address).trim() || null,
+      landlordName: (patch.landlordName ?? landlordName).trim() || null,
       furniture: patch.furniture ?? furniture,
     }, 600);
   }
@@ -267,6 +271,7 @@ export function PropertySetup() {
               <label>Apartment number (Top)<input inputMode="text" maxLength={20} placeholder="e.g. 7" value={unitNumber} onChange={(e) => saveUnit({ unitNumber: e.target.value })} /></label>
               {kind === "single_room" && <label>Room number<input maxLength={20} placeholder="e.g. 3" value={roomNumber} onChange={(e) => saveUnit({ roomNumber: e.target.value })} /></label>}
               <label>Address<input maxLength={160} placeholder="Street, postcode, city" autoComplete="street-address" value={address} onChange={(e) => saveUnit({ address: e.target.value })} /></label>
+              <label>Landlord name<input maxLength={120} autoComplete="name" value={landlordName} onChange={(e) => saveUnit({ landlordName: e.target.value })} /></label>
               <div className="segmented" role="group" aria-label="Furnished">
                 <button type="button" aria-pressed={furniture.furnished === true} onClick={() => saveUnit({ furniture: { ...furniture, furnished: true } })}>Furnished</button>
                 <button type="button" aria-pressed={furniture.furnished === false} onClick={() => saveUnit({ furniture: { furnished: false, items: [] } })}>Unfurnished</button>

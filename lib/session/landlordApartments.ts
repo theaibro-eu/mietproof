@@ -22,4 +22,13 @@ export function addLandlordApartment(id: string): void {
   }
 }
 
+export function removeLandlordApartment(id: string): void {
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(getLandlordApartmentIds().filter((value) => value !== id)));
+    window.dispatchEvent(new Event("mietproof-session"));
+  } catch {
+    return;
+  }
+}
+
 export { subscribeSession };

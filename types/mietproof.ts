@@ -3,6 +3,8 @@ export type Author = "landlord" | "tenant";
 export type ApartmentMode = "shared" | "independent";
 export type Phase = "move_in" | "move_out";
 export type Classification = "PRE_EXISTING" | "NORMAL_WEAR" | "NEW_DAMAGE";
+export type FindingCategory = "CRACK" | "HOLE" | "SCRATCH" | "STAIN" | "BURN" | "WATER_DAMAGE" | "BROKEN_FIXTURE" | "MISSING_FIXTURE" | "PAINT_DAMAGE" | "OTHER";
+export type FindingSurface = "wall" | "ceiling" | "floor" | "door" | "window" | "cabinet" | "furniture_inventory" | "sanitary" | "appliance" | "other";
 export type LifespanStatus = "verified_at" | "fallback_ch" | "user_set";
 export type ChecklistItemKind = "photo" | "check" | "photo+check";
 
@@ -31,6 +33,7 @@ export type RoomType =
   | "cellar"
   | "office"
   | "laundry"
+  | "common_space"
   | "garage"
   | "garden"
   | "other";
@@ -54,6 +57,7 @@ export interface PropertyRoom {
   slug: string;
   name: string;
   type: RoomType;
+  selectedItems?: ChecklistItem[];
 }
 
 export interface Furniture {
@@ -67,6 +71,7 @@ export interface MergedReport {
   generatedAt: string;
   summary: string;
   aiUsed: boolean;
+  debugError?: string;
   items: { room: string; itemKey: string; status: MergeStatus; landlordView: string; tenantView: string; note: string }[];
 }
 
@@ -85,6 +90,11 @@ export interface Apartment {
   rooms: PropertyRoom[];
   inviteCode: string | null;
   tenantLabel: string | null;
+  tenantEmail: string | null;
+  tenantPhone: string | null;
+  landlordName: string | null;
+  tenantMoveOutSubmittedAt: string | null;
+  tenantMoveOutHash: string | null;
   unitNumber: string | null;
   roomNumber: string | null;
   furniture: Furniture;
@@ -123,9 +133,6 @@ export interface Entry {
 export interface MetersKeys {
   apartmentId: string;
   phase: Phase;
-  electricityKwh: number | null;
-  gasM3: number | null;
-  waterM3: number | null;
   keysCount: number | null;
   keysConfirmed: boolean;
 }
@@ -186,9 +193,49 @@ export interface ReportPayload {
   apartment: Apartment;
   moveInEntries: Entry[];
   moveOutEntries: Entry[];
-  moveInMetersKeys: MetersKeys | null;
-  moveOutMetersKeys: MetersKeys | null;
+  moveInKeys: MetersKeys | null;
+  moveOutKeys: MetersKeys | null;
   lines: ZeitwertLine[];
   totals: { demandEur: number; maxFairEur: number; savedEur: number };
   generatedAt: string;
+}
+
+export interface ClaimLine extends ZeitwertLine {
+  room: string;
+  itemKey: string;
+}
+
+export interface ClaimSnapshot {
+  id: string;
+  tenancyId: string;
+  version: number;
+  lines: ClaimLine[];
+  totals: { demandEur: number; maxFairEur: number; savedEur: number };
+  sentAt: string;
+  hash: string;
+}
+
+export interface ClaimResponse {
+  id: string;
+  claimId: string;
+  lineKey: string;
+  response: "accepted" | "disputed";
+  comment: string | null;
+  counterAmountEur: number | null;
+  respondedAt: string;
+}
+
+export interface DamageFinding {
+  id: string;
+  entryId: string;
+  category: FindingCategory;
+  surface: FindingSurface;
+  box: [number, number, number, number];
+  aiClassification: Classification;
+  classification: Classification;
+  confirmed: boolean;
+  neutralDescription: string;
+  reasoning: string;
+  confidence: "low" | "medium" | "high";
+  createdAt: string;
 }

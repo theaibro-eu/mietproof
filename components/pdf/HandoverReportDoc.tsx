@@ -33,9 +33,9 @@ function find(entries: Entry[], room: string, itemKey: string) {
   return entries.find((e) => e.room === room && e.itemKey === itemKey);
 }
 
-function meters(m: MetersKeys | null) {
+function keys(m: MetersKeys | null) {
   if (!m) return "—";
-  return `Strom/Electricity ${m.electricityKwh ?? "—"} kWh · Gas ${m.gasM3 ?? "—"} m³ · Wasser/Water ${m.waterM3 ?? "—"} m³ · Schlüssel/Keys ${m.keysCount ?? "—"}${m.keysConfirmed ? " (bestätigt/confirmed)" : ""}`;
+  return `${m.keysCount ?? "—"} Schlüssel / keys${m.keysConfirmed ? " (bestätigt/confirmed)" : ""}`;
 }
 
 export function HandoverReportDoc({ data, role }: { data: ReportPayload; role: string }) {
@@ -46,6 +46,8 @@ export function HandoverReportDoc({ data, role }: { data: ReportPayload; role: s
         <Text style={styles.title}>Wohnungsübergabeprotokoll / Handover protocol</Text>
         <Text>{apartment.label}</Text>
         <Text>{apartment.address ?? ""}</Text>
+        <Text style={styles.muted}>Tenant: {apartment.tenantLabel ?? "—"}</Text>
+        <Text style={styles.muted}>Landlord: {apartment.landlordName ?? "—"}</Text>
         <Text style={styles.muted}>Rolle / Role: {role === "landlord" ? "Vermieter / Landlord" : "Mieter / Tenant"}</Text>
         <Text style={styles.muted}>Übergabe / Move-In locked: {date(apartment.moveInLockedAt)}</Text>
         <Text style={styles.muted}>Rückgabe / Move-Out signed: {date(apartment.moveOutLockedAt)}</Text>
@@ -97,9 +99,9 @@ export function HandoverReportDoc({ data, role }: { data: ReportPayload; role: s
         ))}
 
         <View wrap={false}>
-          <Text style={styles.h2}>Zählerstände & Schlüssel / Meters & keys</Text>
-          <Text>Einzug / Move-In: {meters(data.moveInMetersKeys)}</Text>
-          <Text>Auszug / Move-Out: {meters(data.moveOutMetersKeys)}</Text>
+          <Text style={styles.h2}>Schlüssel / Keys</Text>
+          <Text>Einzug / Move-In: {keys(data.moveInKeys)}</Text>
+          <Text>Auszug / Move-Out: {keys(data.moveOutKeys)}</Text>
         </View>
 
         <View wrap={false}>
@@ -128,7 +130,9 @@ export function HandoverReportDoc({ data, role }: { data: ReportPayload; role: s
           <Text style={styles.h2}>Integrität / Integrity (SHA-256)</Text>
           <Text>Move-In:</Text>
           <Text style={styles.hash}>{apartment.moveInHash ?? "—"}</Text>
-          <Text>Move-Out:</Text>
+          <Text>Tenant Move-Out submitted: {date(apartment.tenantMoveOutSubmittedAt)}</Text>
+          <Text style={styles.hash}>{apartment.tenantMoveOutHash ?? "—"}</Text>
+          <Text>Move-Out (landlord review):</Text>
           <Text style={styles.hash}>{apartment.moveOutHash ?? "—"}</Text>
         </View>
 

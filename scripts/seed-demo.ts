@@ -13,7 +13,7 @@ async function main() {
   const demoRooms = generateRooms("one_bedroom", { ...defaultDetails("one_bedroom"), extras: [] }).map((r) =>
     r.type === "bedroom" ? { ...r, slug: "bedroom" } : r.type === "living_room" ? { ...r, slug: "living-room" } : r);
   const defaultChecklist = checklistFor(demoRooms);
-  const { demoApartment, demoMeters, demoOutcomes } = await import("../data/demoSeed");
+  const { demoApartment, demoOutcomes } = await import("../data/demoSeed");
   const { getSupabaseClient } = await import("../lib/db/supabase");
   const { lockPhase } = await import("../lib/db/apartments");
   const { getEntries, getMetersKeys, upsertEntry, upsertMetersKeys } = await import("../lib/db/inspections");
@@ -66,7 +66,7 @@ async function main() {
         });
       }
     }
-    await upsertMetersKeys({ apartmentId: id, phase, ...demoMeters[phase], keysConfirmed: true });
+    await upsertMetersKeys({ apartmentId: id, phase, keysCount: 3, keysConfirmed: true });
     const lockedAt = new Date().toISOString();
     const hash = await phaseHash(id, phase, await getEntries(id, phase, "landlord"), await getMetersKeys(id, phase), lockedAt);
     await lockPhase(id, phase, hash, lockedAt);

@@ -31,9 +31,6 @@ interface EntryRow {
 interface MetersKeysRow {
   apartment_id: string;
   phase: Phase;
-  electricity_kwh: number | null;
-  gas_m3: number | null;
-  water_m3: number | null;
   keys_count: number | null;
   keys_confirmed: boolean;
 }
@@ -119,9 +116,6 @@ export async function upsertMetersKeys(value: MetersKeys): Promise<MetersKeys> {
     .upsert({
       apartment_id: value.apartmentId,
       phase: value.phase,
-      electricity_kwh: value.electricityKwh,
-      gas_m3: value.gasM3,
-      water_m3: value.waterM3,
       keys_count: value.keysCount,
       keys_confirmed: value.keysConfirmed,
     }, { onConflict: "apartment_id,phase" })
@@ -161,7 +155,7 @@ export async function updateSettlementFields(
 export async function acceptAll(
   apartmentId: string,
   by: Author,
-  suggestions: Record<string, { classification: Classification; neutralDescription: string; reasoning: string; costMinEur?: number | null; costMaxEur?: number | null; lifespanKey?: string | null }>,
+  suggestions: Record<string, { classification: Classification; neutralDescription: string; reasoning: string; lifespanKey?: string | null }>,
 ): Promise<void> {
   const entries = await getEntries(apartmentId, "move_out", by);
   for (const entry of entries) {
@@ -178,8 +172,6 @@ export async function acceptAll(
         aiReasoning: suggestion.reasoning,
         classification: suggestion.classification,
         confirmed: true,
-        aiCostMin: suggestion.costMinEur ?? null,
-        aiCostMax: suggestion.costMaxEur ?? null,
         ...(suggestion.lifespanKey && !entry.lifespanKey ? { lifespanKey: suggestion.lifespanKey } : {}),
       });
     } else if (entry.classification && !entry.confirmed) {
@@ -220,9 +212,6 @@ function mapMetersKeys(row: MetersKeysRow): MetersKeys {
   return {
     apartmentId: row.apartment_id,
     phase: row.phase,
-    electricityKwh: row.electricity_kwh,
-    gasM3: row.gas_m3,
-    waterM3: row.water_m3,
     keysCount: row.keys_count,
     keysConfirmed: row.keys_confirmed,
   };

@@ -1,4 +1,5 @@
 import { generateJson } from "@/lib/ai/generateJson";
+import { logAiError } from "@/lib/ai/client";
 import { auditInstruction } from "@/lib/ai/prompts";
 import { AUDIT_SCHEMA, auditResultSchema, type AuditResult } from "@/lib/ai/schemas";
 import { getApartment } from "@/lib/db/apartments";
@@ -27,7 +28,8 @@ export async function auditMoveOut(apartmentId: string): Promise<AuditResult> {
       AUDIT_SCHEMA,
       auditResultSchema,
     );
-  } catch {
-    return { findings: [] };
+  } catch (error) {
+    const debugError = logAiError("Move-Out audit", error);
+    return { findings: [], ...(process.env.NODE_ENV !== "production" ? { debugError } : {}) };
   }
 }

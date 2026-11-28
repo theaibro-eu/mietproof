@@ -74,6 +74,7 @@ export function SharedWorkspace() {
   return (
     <main className="page-shell">
       <p className="section-kicker">SHARED HANDOVER{apartment.tenantLabel ? ` · ${apartment.tenantLabel.toUpperCase()}` : ""}</p>
+      {apartment.moveInLockedAt && <p className="subtle">Tenant: {apartment.tenantLabel ?? "Tenant"} · Landlord: {apartment.landlordName ?? "Landlord"}</p>}
       <h1 className="page-title">Move-In report</h1>
       <p className="subtle">{apartment.label}{apartment.unitNumber ? ` · Top ${apartment.unitNumber}` : ""}{apartment.roomNumber ? ` · Room ${apartment.roomNumber}` : ""}{apartment.address ? ` · ${apartment.address}` : ""}</p>
       {error && <p className="notice notice-warning" role="alert">{error}</p>}

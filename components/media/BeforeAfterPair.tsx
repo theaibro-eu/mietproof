@@ -1,4 +1,17 @@
-export function BeforeAfterPair({ beforeUrl, afterUrl, label }: { beforeUrl: string | null; afterUrl: string | null; label: string }) {
+interface BoxedFinding {
+  id: string;
+  category: string;
+  box: [number, number, number, number];
+}
+
+export function BeforeAfterPair({ beforeUrl, afterUrl, label, findings = [], activeFindingId, onSelectFinding }: {
+  beforeUrl: string | null;
+  afterUrl: string | null;
+  label: string;
+  findings?: BoxedFinding[];
+  activeFindingId?: string | null;
+  onSelectFinding?: (id: string) => void;
+}) {
   return (
     <div className="pair">
       <figure>
@@ -6,7 +19,17 @@ export function BeforeAfterPair({ beforeUrl, afterUrl, label }: { beforeUrl: str
         <figcaption>Move-In</figcaption>
       </figure>
       <figure>
-        {afterUrl ? <img src={afterUrl} alt={`${label} at Move-Out`} /> : <div className="pair-empty">Take the Move-Out photo</div>}
+        {afterUrl ? (
+          <div className="pair-image">
+            <img src={afterUrl} alt={`${label} at Move-Out`} />
+            {findings.map((finding) => {
+              const [ymin, xmin, ymax, xmax] = finding.box;
+              return <button key={finding.id} type="button" className={`finding-box${activeFindingId === finding.id ? " is-active" : ""}`}
+                aria-label={`Highlight ${finding.category}`} onClick={() => onSelectFinding?.(finding.id)}
+                style={{ top: `${ymin / 10}%`, left: `${xmin / 10}%`, width: `${(xmax - xmin) / 10}%`, height: `${(ymax - ymin) / 10}%` }}>{finding.category}</button>;
+            })}
+          </div>
+        ) : <div className="pair-empty">Take the Move-Out photo</div>}
         <figcaption>Move-Out</figcaption>
       </figure>
     </div>

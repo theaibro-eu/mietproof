@@ -4,18 +4,21 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { BeforeAfterPair } from "@/components/media/BeforeAfterPair";
 import { CompletenessBanner } from "@/components/review/CompletenessBanner";
-import { DiffSuggestionCard, nextClassification } from "@/components/review/DiffSuggestionCard";
+import { KeysConfirmation } from "@/components/review/KeysConfirmation";
+import { nextClassification } from "@/components/review/DiffSuggestionCard";
+import { FindingSuggestionList } from "@/components/review/FindingSuggestionList";
 import { LockButton } from "@/components/review/LockButton";
 import { requestDiff } from "@/components/wizard/RoomStep";
 import { getApartment } from "@/lib/db/apartments";
-import { acceptAll, getEntries, getMetersKeys, upsertEntry } from "@/lib/db/inspections";
+import { getEntries, getMetersKeys } from "@/lib/db/inspections";
+import { createFinding, getFindings, updateFinding } from "@/lib/db/findings";
 import { checkCompleteness } from "@/lib/engine/completeness";
 import { checklistFor, getRooms, hasPhoto, itemLabel, roomStatus } from "@/lib/engine/propertyLayout";
 import { authorForRole, primaryAuthor } from "@/lib/engine/roles";
 import { getRole } from "@/lib/session/role";
 import { useAuthor } from "@/components/shell/useAuthor";
-import { getPendingSuggestions, setPendingSuggestion, type PendingSuggestion } from "@/lib/session/pendingSuggestions";
-import type { Apartment, AuditFinding, Entry, MetersKeys, Phase } from "@/types/mietproof";
+import { getPendingSuggestions, setPendingSuggestion, type PendingFinding, type PendingSuggestion } from "@/lib/session/pendingSuggestions";
+import type { Apartment, AuditFinding, DamageFinding, Entry, MetersKeys, Phase } from "@/types/mietproof";
 
 interface PhotoCheck { room: string; itemKey: string; label: string; message: string }
 
@@ -29,6 +32,8 @@ export function ReviewScreen() {
   const [metersKeys, setMetersKeys] = useState<MetersKeys | null>(null);
   const [findings, setFindings] = useState<AuditFinding[]>([]);
   const [suggestions, setSuggestions] = useState<Record<string, PendingSuggestion>>({});
+  const [savedFindings, setSavedFindings] = useState<Record<string, DamageFinding[]>>({});
+  const [activeFindingId, setActiveFindingId] = useState<string | null>(null);
   const [photoChecks, setPhotoChecks] = useState<PhotoCheck[] | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -40,12 +45,14 @@ export function ReviewScreen() {
     void getApartment(id).then(async (apt) => {
       const by = authorForRole(apt, getRole());
       const [loaded, meters, inEntries] = await Promise.all([getEntries(id, phase, by), getMetersKeys(id, phase), phase === "move_out" ? getEntries(id, "move_in", primaryAuthor(apt)) : Promise.resolve([])]);
+      const saved = await Promise.all(loaded.map(async (entry) => [keyOf(entry), await getFindings(entry.id)] as const));
       if (!active) return;
       setApartment(apt);
       setEntries(loaded);
       setMetersKeys(meters);
       setMoveIn(inEntries);
       setSuggestions(getPendingSuggestions(id));
+      setSavedFindings(Object.fromEntries(saved));
     }).catch((e: unknown) => { if (active) setError(e instanceof Error ? e.message : "Could not load this review."); });
     return () => { active = false; };
   }, [id, phase]);
@@ -58,10 +65,12 @@ export function ReviewScreen() {
 
   const rooms = getRooms(apartment);
   const checklist = checklistFor(rooms);
-  const issues = checkCompleteness(phase, checklist, entries, metersKeys, findings, id);
+  const issues = checkCompleteness(phase, checklist, entries, metersKeys, id);
   const isLocked = isPrimary && (phase === "move_in" ? Boolean(apartment.moveInLockedAt) : Boolean(apartment.moveOutLockedAt));
   const photoEntries = entries.filter((e) => hasPhoto(e) && checklist.some((r) => r.slug === e.room));
   const key = (e: Pick<Entry, "room" | "itemKey">) => `${e.room}/${e.itemKey}`;
+
+  function keyOf(e: Pick<Entry, "room" | "itemKey">) { return `${e.room}/${e.itemKey}`; }
 
   async function analyseMoveOut() {
     setBusy(true);
@@ -72,8 +81,9 @@ export function ReviewScreen() {
       try {
         const result = await requestDiff(id, entry.room, entry.itemKey, entry.note ?? "");
         setPendingSuggestion(id, key(entry), result);
-      } catch {
-        setPendingSuggestion(id, key(entry), { classification: "NORMAL_WEAR", neutralDescription: entry.note ?? "", reasoning: "AI unavailable – please decide", confidence: "low", additionalPhotoRequest: null });
+      } catch (error) {
+        setPendingSuggestion(id, key(entry), { sameView: false, viewAdvice: "AI unavailable – please decide", findings: [], ignoredChanges: [],
+          ...(process.env.NODE_ENV !== "production" ? { debugError: error instanceof Error ? error.message : String(error) } : {}) });
       }
       setSuggestions(getPendingSuggestions(id));
       setProgress({ done: i + 1, total: targets.length });
@@ -102,37 +112,48 @@ export function ReviewScreen() {
     setBusy(false);
   }
 
-  async function accept(entry: Entry, suggestion: PendingSuggestion) {
-    const saved = await upsertEntry({
-      apartmentId: id, phase: "move_out", submittedBy: author, room: entry.room, itemKey: entry.itemKey,
-      aiClassification: suggestion.classification, aiDescription: suggestion.neutralDescription, aiReasoning: suggestion.reasoning,
-      classification: suggestion.classification, confirmed: true,
-      aiCostMin: suggestion.costMinEur ?? null, aiCostMax: suggestion.costMaxEur ?? null,
-      lifespanKey: entry.lifespanKey ?? checklist.find((r) => r.slug === entry.room)?.items.find((i) => i.key === entry.itemKey)?.lifespanKey ?? suggestion.itemCategory ?? null,
-    });
-    setEntries((all) => all.map((e) => (key(e) === key(saved) ? saved : e)));
-    setPendingSuggestion(id, key(entry), null);
-    setSuggestions(getPendingSuggestions(id));
+  async function acceptFinding(entry: Entry, finding: PendingFinding) {
+    let savedId = finding.savedId;
+    let saved: DamageFinding | undefined;
+    if (savedId) await updateFinding(savedId, finding.classification, true);
+    else {
+      saved = await createFinding(entry.id, { category: finding.category, surface: finding.surface, box: finding.box,
+        aiClassification: finding.aiClassification, classification: finding.classification, confirmed: true,
+        neutralDescription: finding.neutralDescription, reasoning: finding.reasoning, confidence: finding.confidence });
+      savedId = saved.id;
+      setSavedFindings((all) => ({ ...all, [key(entry)]: [...(all[key(entry)] ?? []), saved!] }));
+    }
+    const allSuggestions = getPendingSuggestions(id);
+    const current = allSuggestions[key(entry)];
+    if (current) {
+      setPendingSuggestion(id, key(entry), { ...current, findings: (current.findings ?? []).map((item) => item.id === finding.id
+        ? { ...item, savedId, confirmed: true } : item) });
+      setSuggestions(getPendingSuggestions(id));
+    }
   }
 
-  function change(entry: Entry, suggestion: PendingSuggestion | undefined) {
-    const from = suggestion?.classification ?? entry.classification ?? "NORMAL_WEAR";
-    setPendingSuggestion(id, key(entry), { classification: nextClassification(from), neutralDescription: suggestion?.neutralDescription ?? entry.aiDescription ?? "", reasoning: "Changed by you", confidence: "low", additionalPhotoRequest: null });
+  function changeFinding(entry: Entry, finding: PendingFinding) {
+    const classification = nextClassification(finding.classification);
+    if (finding.savedId) void updateFinding(finding.savedId, classification, false).catch(() => undefined);
+    const current = getPendingSuggestions(id)[key(entry)];
+    if (!current) return;
+    setPendingSuggestion(id, key(entry), { ...current, findings: (current.findings ?? []).map((item) => item.id === finding.id
+      ? { ...item, classification, reasoning: "Changed by you", confirmed: false } : item) });
     setSuggestions(getPendingSuggestions(id));
-    if (entry.confirmed) {
-      setEntries((all) => all.map((e) => (key(e) === key(entry) ? { ...e, confirmed: false } : e)));
-      void upsertEntry({ apartmentId: id, phase: "move_out", submittedBy: author, room: entry.room, itemKey: entry.itemKey, confirmed: false }).catch(() => undefined);
-    }
   }
 
   async function acceptEverything() {
     setBusy(true);
     try {
       const pending = getPendingSuggestions(id);
-      await acceptAll(id, author, Object.fromEntries(Object.entries(pending).map(([k, s]) => [k, { ...s, lifespanKey: s.itemCategory ?? null }])));
-      for (const k of Object.keys(pending)) setPendingSuggestion(id, k, null);
-      setSuggestions({});
-      setEntries(await getEntries(id, "move_out", author));
+      for (const [entryKey, suggestion] of Object.entries(pending)) {
+        const entry = photoEntries.find((candidate) => key(candidate) === entryKey);
+        if (!entry) continue;
+        for (const finding of suggestion.findings ?? []) {
+          if (!finding.confirmed) await acceptFinding(entry, finding);
+        }
+      }
+      setSuggestions(getPendingSuggestions(id));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not accept suggestions.");
     } finally {
@@ -140,7 +161,7 @@ export function ReviewScreen() {
     }
   }
 
-  const analysed = photoEntries.filter((e) => e.confirmed || suggestions[key(e)]).length;
+  const analysed = photoEntries.filter((e) => e.confirmed || suggestions[key(e)] || (savedFindings[key(e)]?.length ?? 0) > 0).length;
 
   return (
     <main className="page-shell review-shell">
@@ -187,31 +208,36 @@ export function ReviewScreen() {
         </section>
       )}
 
-      {phase === "move_out" && isPrimary && photoEntries.some((e) => e.confirmed || suggestions[key(e)]) && (
+      {phase === "move_out" && isPrimary && photoEntries.some((e) => e.confirmed || suggestions[key(e)] || (savedFindings[key(e)]?.length ?? 0) > 0) && (
         <section className="results">
           <h2>Results</h2>
           {!isLocked && Object.keys(suggestions).length > 0 && (
             <button className="secondary-button full-width accept-all" type="button" disabled={busy} onClick={() => void acceptEverything()}>Accept all suggestions</button>
           )}
-          {photoEntries.filter((e) => e.confirmed || suggestions[key(e)]).map((entry) => {
+          {photoEntries.filter((e) => e.confirmed || suggestions[key(e)] || (savedFindings[key(e)]?.length ?? 0) > 0).map((entry) => {
             const s = suggestions[key(entry)];
             const before = moveIn.find((m) => key(m) === key(entry));
+            const displayedFindings: PendingFinding[] = s?.findings ?? (savedFindings[key(entry)] ?? []).map((finding) => ({ ...finding, id: finding.id, savedId: finding.id }));
             return (
               <article key={key(entry)} className="item-card">
                 <h3>{itemLabel(rooms, entry.room, entry.itemKey)}</h3>
-                <BeforeAfterPair label={entry.itemKey} beforeUrl={before?.photoUrls[0] ?? null} afterUrl={entry.photoUrls.at(-1) ?? null} />
-                {s ? (
-                  <DiffSuggestionCard classification={s.classification} description={s.neutralDescription} reasoning={s.reasoning} confidence={s.confidence} additionalPhotoRequest={s.additionalPhotoRequest ?? null}
-                    confirmed={false} readOnly={isLocked} onAccept={() => void accept(entry, s).catch(() => undefined)} onChange={() => change(entry, s)} />
-                ) : entry.classification ? (
-                  <DiffSuggestionCard classification={entry.classification} description={entry.aiDescription ?? ""} reasoning="" confirmed={entry.confirmed} readOnly={isLocked} onAccept={() => undefined} onChange={() => change(entry, undefined)} />
-                ) : null}
-                {s?.additionalPhotoRequest && <a className="text-link" href={`/apartment/${id}/move_out/${entry.room}#${entry.itemKey}`}>Add the requested photo →</a>}
+                <BeforeAfterPair label={entry.itemKey} beforeUrl={before?.photoUrls[0] ?? null} afterUrl={entry.photoUrls.at(-1) ?? null}
+                  findings={displayedFindings} activeFindingId={activeFindingId} onSelectFinding={setActiveFindingId} />
+                {s && !s.sameView && <p className="photo-request">Match this view: {s.viewAdvice}</p>}
+                {s?.sameView && s.findings?.length ? <FindingSuggestionList findings={displayedFindings} readOnly={isLocked} onFocus={setActiveFindingId}
+                  onAccept={(finding) => void acceptFinding(entry, finding).catch(() => undefined)} onChange={(finding) => changeFinding(entry, finding)} /> : null}
+                {s?.sameView && !s.findings?.length && <p className="notice notice-success">No damage findings for this comparison.</p>}
+                {s?.debugError && <p className="ai-debug-error subtle">{s.debugError}</p>}
+                {!!s?.ignoredChanges?.length && <details className="details-toggle"><summary>Ignored (moved items)</summary><ul>{s.ignoredChanges.map((change, i) => <li key={`${change}-${i}`}>{change}</li>)}</ul></details>}
+                {!s && displayedFindings.length > 0 && <FindingSuggestionList findings={displayedFindings} readOnly={isLocked} onFocus={setActiveFindingId}
+                  onAccept={(finding) => void acceptFinding(entry, finding).catch(() => undefined)} onChange={(finding) => changeFinding(entry, finding)} />}
               </article>
             );
           })}
         </section>
       )}
+
+      <KeysConfirmation apartmentId={id} phase={phase} value={metersKeys} readOnly={!isPrimary || isLocked} onChange={setMetersKeys} />
 
       {!isPrimary ? (
         <section className="hash-panel">

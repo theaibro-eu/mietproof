@@ -20,19 +20,21 @@ interface DiffSuggestionCardProps {
   reasoning: string;
   confidence?: string;
   additionalPhotoRequest?: string | null;
+  debugError?: string;
   confirmed: boolean;
   readOnly: boolean;
   onAccept: () => void;
   onChange: () => void;
 }
 
-export function DiffSuggestionCard({ classification, description, reasoning, confidence, additionalPhotoRequest, confirmed, readOnly, onAccept, onChange }: DiffSuggestionCardProps) {
+export function DiffSuggestionCard({ classification, description, reasoning, confidence, additionalPhotoRequest, debugError, confirmed, readOnly, onAccept, onChange }: DiffSuggestionCardProps) {
   return (
     <div className={`suggestion ${classification === "NEW_DAMAGE" ? "suggestion-damage" : ""}`}>
       <p className="suggestion-label">{confirmed ? "Confirmed" : "AI suggestion"}{confidence && !confirmed ? ` · confidence ${confidence}` : ""}</p>
       <strong>{classificationLabels[classification]}</strong>
       {description && <p>{description}</p>}
       {reasoning && !confirmed && <p className="subtle">{reasoning}</p>}
+      {debugError && <p className="ai-debug-error subtle">{debugError}</p>}
       {additionalPhotoRequest && !confirmed && <p className="photo-request">📷 AI needs another photo: {additionalPhotoRequest}</p>}
       {!readOnly && (
         <div className="choice-row">

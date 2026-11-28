@@ -27,10 +27,10 @@ const FIXED_BEDROOMS: Partial<Record<PropertyType, number>> = { one_bedroom: 1, 
 const EXTRA_ORDER: ExtraSpace[] = ["hallway", "storage", "cellar", "office", "laundry", "garage", "garden"];
 
 export const LEGACY_ROOMS: PropertyRoom[] = [
-  { slug: "kitchen", name: "Kitchen", type: "kitchen" },
-  { slug: "bathroom", name: "Bathroom", type: "bathroom" },
-  { slug: "bedroom", name: "Bedroom", type: "bedroom" },
-  { slug: "living-room", name: "Living room", type: "living_room" },
+  { slug: "kitchen", name: "Kitchen", type: "kitchen", selectedItems: [] },
+  { slug: "bathroom", name: "Bathroom", type: "bathroom", selectedItems: [] },
+  { slug: "bedroom", name: "Bedroom", type: "bedroom", selectedItems: [] },
+  { slug: "living-room", name: "Living room", type: "living_room", selectedItems: [] },
 ];
 
 export function emptyDetails(): PropertyDetails {
@@ -109,7 +109,7 @@ export function generateRooms(type: PropertyType, details: PropertyDetails): Pro
   if (outdoor === "terrace" || outdoor === "both") add("terrace", "Terrace");
 
   const rooms: PropertyRoom[] = [];
-  for (const item of plan) rooms.push({ slug: uniqueSlug(item.name, rooms), name: item.name, type: item.type });
+  for (const item of plan) rooms.push({ slug: uniqueSlug(item.name, rooms), name: item.name, type: item.type, selectedItems: [] });
   return rooms;
 }
 
@@ -140,7 +140,7 @@ export function addRoom(rooms: PropertyRoom[], type: RoomType, customName?: stri
   }
   const names = new Set(rooms.map((room) => room.name.toLowerCase()));
   for (let n = 2; names.has(name.toLowerCase()); n += 1) name = `${label} ${n}`;
-  return [...rooms, { slug: uniqueSlug(name, rooms), name, type }];
+  return [...rooms, { slug: uniqueSlug(name, rooms), name, type, selectedItems: [] }];
 }
 
 export function renameRoom(rooms: PropertyRoom[], slug: string, name: string): PropertyRoom[] {
@@ -171,18 +171,17 @@ export function isSetupDone(apartment: Pick<Apartment, "propertyType" | "rooms" 
 }
 
 export function checklistFor(rooms: PropertyRoom[]): ChecklistRoom[] {
-  return rooms.map((room) => ({
-    slug: room.slug,
-    title: room.name,
-    type: room.type,
-    tips: roomTemplates[room.type].tips,
-    items: roomTemplates[room.type].items,
-  }));
+  return rooms.map((room) => {
+    const template = roomTemplates[room.type];
+    const general = template.items.find((item) => item.key === "overview") ?? { key: "overview", label: "General photos", kind: "photo" as const };
+    const selected = room.selectedItems ?? template.items.filter((item) => item.key !== "overview");
+    return { slug: room.slug, title: room.name, type: room.type, tips: template.tips, items: [{ ...general, label: "General photos" }, ...selected] };
+  });
 }
 
 export function itemLabel(rooms: PropertyRoom[], roomSlug: string, itemKey: string): string {
   const room = rooms.find((r) => r.slug === roomSlug);
-  const item = room ? roomTemplates[room.type].items.find((i) => i.key === itemKey) : undefined;
+  const item = room ? room.selectedItems?.find((i) => i.key === itemKey) ?? roomTemplates[room.type].items.find((i) => i.key === itemKey) : undefined;
   return `${room?.name ?? roomSlug}: ${item?.label ?? itemKey}`;
 }
 
@@ -193,15 +192,9 @@ export function hasPhoto(entry: Pick<Entry, "photoUrl" | "photoUrls"> | undefine
 export type RoomStatus = "done" | "partial" | "empty";
 
 export function roomStatus(room: ChecklistRoom, entries: Entry[]): RoomStatus {
-  let required = 0;
-  let answered = 0;
-  for (const item of room.items) {
-    const entry = entries.find((e) => e.room === room.slug && e.itemKey === item.key);
-    if (item.kind !== "check") { required += 1; if (hasPhoto(entry)) answered += 1; }
-    if (item.kind !== "photo") { required += 1; if (entry?.checkOk != null) answered += 1; }
-  }
-  if (answered === 0) return "empty";
-  return answered === required ? "done" : "partial";
+  const general = room.items.find((item) => item.key === "overview");
+  if (!general) return "empty";
+  return hasPhoto(entries.find((entry) => entry.room === room.slug && entry.itemKey === general.key)) ? "done" : "empty";
 }
 
 export function propertyTypeLabel(type: PropertyType | null): string {

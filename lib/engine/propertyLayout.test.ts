@@ -51,6 +51,15 @@ describe("generateRooms", () => {
     expect(generateRooms("custom", defaultDetails("custom"))).toEqual([]);
   });
 
+  it("starts new rooms with General photos and only selected specific items", () => {
+    const room = { slug: "bedroom", name: "Bedroom", type: "bedroom" as const, selectedItems: [{ key: "floor", label: "Floor", kind: "photo" as const }] };
+    expect(checklistFor([room])[0].items.map((item) => item.label)).toEqual(["General photos", "Floor"]);
+  });
+
+  it("supports adding a common space room", () => {
+    expect(addRoom([], "common_space")[0]).toMatchObject({ name: "Common space", type: "common_space" });
+  });
+
   it("creates unique, non-reserved slugs", () => {
     const rooms = generateRooms("house", { ...defaultDetails("house"), bedrooms: 2, bathrooms: 2, outdoor: "both", extras: ["garage", "garden"] });
     const slugs = rooms.map((r) => r.slug);
@@ -79,9 +88,9 @@ describe("roomStatus", () => {
   const entry = (itemKey: string, photo: boolean, checkOk: boolean | null) =>
     ({ room: "my-room", itemKey, photoUrl: null, photoUrls: photo ? ["u"] : [], checkOk }) as unknown as Entry;
 
-  it("is empty, partial, then done", () => {
+  it("is empty until a general photo is present; specific items are optional", () => {
     expect(roomStatus(room, [])).toBe("empty");
-    expect(roomStatus(room, [entry("overview", true, null)])).toBe("partial");
+    expect(roomStatus(room, [entry("overview", true, null)])).toBe("done");
     const all = room.items.map((i) => entry(i.key, i.kind !== "check", i.kind === "photo" ? null : true));
     expect(roomStatus(room, all)).toBe("done");
   });

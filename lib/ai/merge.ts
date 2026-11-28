@@ -2,6 +2,7 @@ import type { Part } from "@google/genai";
 import { z } from "zod";
 import { belongsToApartment } from "@/lib/ai/context";
 import { generateJson } from "@/lib/ai/generateJson";
+import { logAiError } from "@/lib/ai/client";
 import { urlToInlinePart } from "@/lib/ai/image";
 import { handoverSystemInstruction } from "@/lib/ai/prompts";
 import { getApartment, saveMergedReport } from "@/lib/db/apartments";
@@ -13,6 +14,7 @@ const MAX_IMAGES = 12;
 
 const mergeSchema = z.object({
   summary: z.string(),
+  debugError: z.string().optional(),
   items: z.array(z.object({
     room: z.string(),
     itemKey: z.string(),
@@ -98,9 +100,11 @@ export async function mergeReports(apartmentId: string): Promise<MergedReport> {
     const items = result.items.filter((i) => valid.has(`${i.room}/${i.itemKey}`));
     const covered = new Set(items.map((i) => `${i.room}/${i.itemKey}`));
     report = { generatedAt: new Date().toISOString(), summary: result.summary, aiUsed: true, items: [...items, ...fallbackItems.filter((i) => !covered.has(`${i.room}/${i.itemKey}`))] };
-  } catch {
+  } catch (error) {
+    const debugError = logAiError("Move-In report merge", error);
     const disputed = fallbackItems.filter((i) => i.status === "discrepancy").length;
-    report = { generatedAt: new Date().toISOString(), summary: `AI unavailable – automatic comparison: ${disputed} item(s) need a look.`, aiUsed: false, items: fallbackItems };
+    report = { generatedAt: new Date().toISOString(), summary: `AI unavailable – automatic comparison: ${disputed} item(s) need a look.`, aiUsed: false, items: fallbackItems,
+      ...(process.env.NODE_ENV !== "production" ? { debugError } : {}) };
   }
   await saveMergedReport(apartmentId, report);
   return report;

@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "@/lib/db/supabase";
+import { sha256Hex } from "@/lib/engine/hash";
 import type { Phase } from "@/types/mietproof";
 
 export async function uploadMedia(
@@ -10,7 +11,8 @@ export async function uploadMedia(
   extension = "jpg",
   contentType = "image/jpeg",
 ): Promise<string> {
-  const path = `${apartmentId}/${phase}/${room}/${itemKey}-${Date.now()}.${extension}`;
+  const fileHash = await sha256Hex(await blob.arrayBuffer());
+  const path = `${apartmentId}/${phase}/${room}/${itemKey}-${Date.now()}-${fileHash.slice(0, 16)}.${extension}`;
   const { error } = await getSupabaseClient()
     .storage
     .from("media")

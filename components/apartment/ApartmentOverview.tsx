@@ -19,7 +19,24 @@ export function ApartmentOverview() {
   const [moveInEntries, setMoveInEntries] = useState<Entry[]>([]);
   const [moveOutEntries, setMoveOutEntries] = useState<Entry[]>([]);
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const { role } = useAuthor(apartment);
+
+  async function submitMoveOut() {
+    if (!window.confirm("Submit your Move-Out photos? They will be hashed and locked.")) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/move-out/${id}`, { method: "POST" });
+      const json = await res.json() as { submittedAt?: string; hash?: string; error?: string };
+      if (!res.ok) throw new Error(json.error ?? "Could not submit Move-Out.");
+      setApartment((a) => a ? { ...a, tenantMoveOutSubmittedAt: json.submittedAt ?? null, tenantMoveOutHash: json.hash ?? null } : a);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not submit Move-Out.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -36,7 +53,7 @@ export function ApartmentOverview() {
     return () => { active = false; };
   }, [id, router]);
 
-  if (error) return <main className="page-shell"><p className="notice notice-warning">{error}</p></main>;
+  if (error && !apartment) return <main className="page-shell"><p className="notice notice-warning">{error}</p></main>;
   if (!apartment) return <main className="page-shell"><p className="subtle">Loading…</p></main>;
 
   const rooms = getRooms(apartment);
@@ -60,7 +77,20 @@ export function ApartmentOverview() {
     <main className="page-shell overview-shell">
       <p className="section-kicker">{apartment.tenantLabel ? apartment.tenantLabel.toUpperCase() : "DASHBOARD"}</p>
       <h1 className="page-title">{apartment.label}{apartment.unitNumber ? ` · Top ${apartment.unitNumber}` : ""}</h1>
+      <p className="subtle">Tenant: {apartment.tenantLabel ?? "Name not set"} · Landlord: {apartment.landlordName ?? "Name not set"}</p>
       <p><span className="badge"><span className={`dot ${status.tone}`} />{status.label}</span></p>
+      {error && <p className="notice notice-warning" role="alert">{error}</p>}
+      {shared && inLocked && (
+        <section className="property-card">
+          <div>
+            <h2>Tenant Move-Out</h2>
+            {apartment.tenantMoveOutSubmittedAt
+              ? <p>Submitted {new Date(apartment.tenantMoveOutSubmittedAt).toLocaleString("de-AT")} · SHA-256 <code>{apartment.tenantMoveOutHash?.slice(0, 16)}…</code>{isLandlord && <><br />Photos you add now are stamped “Added after tenant Move-Out”.</>}</p>
+              : <p>{isLandlord ? "Waiting for the tenant to submit their Move-Out photos." : "Upload at least one Move-Out photo per room, check the AI self-check, then submit."}</p>}
+          </div>
+          {!isLandlord && !apartment.tenantMoveOutSubmittedAt && <button className="primary-button" type="button" disabled={submitting} onClick={() => void submitMoveOut()}>{submitting ? "Submitting…" : "Submit Move-Out"}</button>}
+        </section>
+      )}
 
       {shared && isLandlord && apartment.inviteCode && (
         <section className="property-card">

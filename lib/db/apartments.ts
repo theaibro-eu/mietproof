@@ -18,6 +18,11 @@ interface ApartmentRow {
   rooms?: PropertyRoom[] | null;
   invite_code?: string | null;
   tenant_label?: string | null;
+  tenant_email?: string | null;
+  tenant_phone?: string | null;
+  landlord_name?: string | null;
+  tenant_move_out_submitted_at?: string | null;
+  tenant_move_out_hash?: string | null;
   unit_number?: string | null;
   room_number?: string | null;
   furniture?: Partial<Furniture> | null;
@@ -42,11 +47,13 @@ export class PhaseLockedError extends Error {
 }
 
 export async function createApartment(
-  options: { label?: string; mode?: ApartmentMode; tenantLabel?: string; ownerUsername?: string | null; withInviteCode?: boolean } = {},
+  options: { label?: string; mode?: ApartmentMode; tenantLabel?: string; tenantEmail?: string | null; tenantPhone?: string | null; ownerUsername?: string | null; withInviteCode?: boolean } = {},
 ): Promise<Apartment> {
   const base: Record<string, unknown> = { label: options.label ?? "My apartment" };
   if (options.mode) base.mode = options.mode;
   if (options.tenantLabel) base.tenant_label = options.tenantLabel;
+  if (options.tenantEmail) base.tenant_email = options.tenantEmail;
+  if (options.tenantPhone) base.tenant_phone = options.tenantPhone;
   if (options.ownerUsername) base.owner_username = options.ownerUsername;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const row = options.withInviteCode ? { ...base, invite_code: generateInviteCode() } : base;
@@ -136,6 +143,7 @@ export async function updatePropertySetup(
     rooms?: PropertyRoom[];
     label?: string;
     address?: string | null;
+    landlordName?: string | null;
     unitNumber?: string | null;
     roomNumber?: string | null;
     furniture?: Furniture;
@@ -150,6 +158,7 @@ export async function updatePropertySetup(
   if (setup.rooms !== undefined) payload.rooms = setup.rooms;
   if (setup.label !== undefined) payload.label = setup.label;
   if (setup.address !== undefined) payload.address = setup.address;
+  if (setup.landlordName !== undefined) payload.landlord_name = setup.landlordName;
   const { data, error } = await getSupabaseClient().from("apartments").update(payload).eq("id", id).select("*").single();
   if (error) {
     if (error.code === "PGRST204" || /column/i.test(error.message)) throw new MigrationNeededError();
@@ -174,6 +183,11 @@ function mapApartment(row: ApartmentRow): Apartment {
     rooms: Array.isArray(row.rooms) ? row.rooms : [],
     inviteCode: row.invite_code ?? null,
     tenantLabel: row.tenant_label ?? null,
+    tenantEmail: row.tenant_email ?? null,
+    tenantPhone: row.tenant_phone ?? null,
+    landlordName: row.landlord_name ?? null,
+    tenantMoveOutSubmittedAt: row.tenant_move_out_submitted_at ?? null,
+    tenantMoveOutHash: row.tenant_move_out_hash ?? null,
     unitNumber: row.unit_number ?? null,
     roomNumber: row.room_number ?? null,
     furniture: { furnished: null, items: [], ...(row.furniture ?? {}) },

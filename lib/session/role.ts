@@ -1,22 +1,18 @@
 import type { Role } from "@/types/mietproof";
+import { getDeviceSession, updateDeviceRole } from "@/lib/session/deviceSession";
 
 const ROLE_KEY = "mietproof.role";
 
 export function getRole(): Role {
   try {
-    return window.localStorage.getItem(ROLE_KEY) === "landlord" ? "landlord" : "tenant";
+    return getDeviceSession()?.role ?? (window.localStorage.getItem(ROLE_KEY) === "landlord" ? "landlord" : "tenant");
   } catch {
     return "tenant";
   }
 }
 
 export function setRole(role: Role): void {
-  try {
-    window.localStorage.setItem(ROLE_KEY, role);
-    window.dispatchEvent(new Event("mietproof-session"));
-  } catch {
-    return;
-  }
+  updateDeviceRole(role);
 }
 
 export function subscribeSession(callback: () => void): () => void {

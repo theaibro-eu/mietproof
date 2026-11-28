@@ -21,7 +21,7 @@ describe("phaseHash", () => {
   it("is stable across object key order and excludes updatedAt", async () => {
     const first = { id: "e1", apartmentId: "apt-1", phase: "move_in", room: "kitchen", itemKey: "overview", updatedAt: "old", photoUrl: null } as Entry;
     const second = { photoUrl: null, itemKey: "overview", room: "kitchen", phase: "move_in", apartmentId: "apt-1", id: "e1", updatedAt: "new" } as Entry;
-    const meters = { apartmentId: "apt-1", phase: "move_in" as const, electricityKwh: 1, gasM3: null, waterM3: null, keysCount: 2, keysConfirmed: true };
+    const meters = { apartmentId: "apt-1", phase: "move_in" as const, keysCount: 2, keysConfirmed: true };
     expect(await phaseHash("apt-1", "move_in", [first], meters, "2026-01-01T00:00:00.000Z")).toBe(
       await phaseHash("apt-1", "move_in", [second], meters, "2026-01-01T00:00:00.000Z"),
     );

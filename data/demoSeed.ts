@@ -23,7 +23,3 @@ export const demoOutcomes: DemoOutcome[] = [
   { room: "kitchen", itemKey: "worktop", classification: "PRE_EXISTING", description: "Stain on the worktop, already visible at Move-In." },
 ];
 
-export const demoMeters = {
-  move_in: { electricityKwh: 12450, gasM3: 3180, waterM3: 412, keysCount: 3 },
-  move_out: { electricityKwh: 14920, gasM3: 3655, waterM3: 471, keysCount: 3 },
-} as const;

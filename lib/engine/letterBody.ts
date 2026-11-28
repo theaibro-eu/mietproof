@@ -11,6 +11,7 @@ export function buildLetter(
   lines: ZeitwertLine[],
   totals: { demandEur: number; maxFairEur: number; savedEur: number },
   claimDeadline: string | null,
+  parties: { tenantName: string | null; landlordName: string | null },
 ): string {
   const t = legalText[lang];
   const de = lang === "de";
@@ -27,9 +28,13 @@ export function buildLetter(
     ? de ? "Ich ersuche um Rückzahlung der Kaution abzüglich höchstens des oben genannten Betrags." : "I ask that the deposit be returned, less at most the amount above."
     : de ? "Ich mache höchstens den oben genannten Betrag geltend und zahle den Rest der Kaution zurück." : "I claim at most the amount above and will return the rest of the deposit.";
   const deadline = claimDeadline ? (de ? `Frist gemäß § 1111 ABGB: ${claimDeadline}` : `Deadline under § 1111 ABGB: ${claimDeadline}`) : "";
+  const names = [
+    parties.tenantName ? `${de ? "Mieter" : "Tenant"}: ${parties.tenantName}` : "",
+    parties.landlordName ? `${de ? "Vermieter" : "Landlord"}: ${parties.landlordName}` : "",
+  ].filter(Boolean);
 
   return [
-    heading, "", prose.intro, "",
+    heading, ...names, "", prose.intro, "",
     de ? "Aufstellung:" : "Items:", items, "", total, "", roleLine, "",
     t.abgb1109, t.abgb1111, t.mrg16b, t.normalWear, t.zeitwert, deadline, t.dispute, "",
     prose.closing, "", t.disclaimer,
