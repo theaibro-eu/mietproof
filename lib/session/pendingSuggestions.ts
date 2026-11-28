@@ -1,4 +1,4 @@
-import type { Classification, FindingCategory, FindingSurface, Severity } from "@/types/mietproof";
+import type { Classification, FindingCategory, FindingSurface, RepairPlan, Severity } from "@/types/mietproof";
 
 export interface PendingFinding {
   id: string;
@@ -23,6 +23,12 @@ export interface PendingFinding {
   sourcePhotoUrl?: string | null;
   videoTimestamp?: number | null;
   cropUrl?: string | null;
+  estimatedSize?: string | null;
+  repairPlan?: RepairPlan | null;
+  quoteEur?: number | null;
+  ageYears?: number | null;
+  lifespanKey?: string | null;
+  customLifespanYears?: number | null;
 }
 
 export interface PendingSuggestion {

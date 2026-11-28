@@ -5,6 +5,7 @@ import { legalText } from "@/data/legalText";
 import type { Entry, MetersKeys, ReportDamage, ReportPayload } from "@/types/mietproof";
 
 const FOOTER = "AI suggestions were reviewed and confirmed by the user. Amounts are calculated by rules, not by AI.";
+const rangeEur = ([a, b]: [number, number]) => (a === b ? `EUR ${a.toFixed(2)}` : `EUR ${a.toFixed(2)}–${b.toFixed(2)}`);
 
 const styles = StyleSheet.create({
   page: { paddingTop: 36, paddingHorizontal: 36, paddingBottom: 56, fontSize: 10, fontFamily: "Helvetica", color: "#1d2928" },
@@ -91,10 +92,16 @@ function DamageBlock({ damage, index }: { damage: ReportDamage; index: number })
       {finding.severity && <Text>Schweregrad / Severity: {finding.severity}</Text>}
       {finding.locationDescription && <Text>Ort / Location: {finding.locationDescription}</Text>}
       {finding.expertSuggestion && <Text>Fachliche Empfehlung / Expert suggestion: {finding.expertSuggestion}</Text>}
+      {finding.repairPlan && (
+        <View style={{ marginTop: 3 }}>
+          <Text>Reparatur / Repair ({finding.repairPlan.trade}, {finding.repairPlan.estimatedLaborHours} h, {finding.repairPlan.quantity} {finding.repairPlan.unit}):</Text>
+          {finding.repairPlan.whatIsRequired.map((step, i) => <Text key={`${step}-${i}`} style={{ marginLeft: 8 }}>{i + 1}. {step}</Text>)}
+          {finding.repairPlan.materialsNeeded.length > 0 && <Text style={styles.muted}>Material / Materials: {finding.repairPlan.materialsNeeded.join(", ")}</Text>}
+        </View>
+      )}
       <Text>Kostenquelle / Cost source: {damage.costSourceDetail ?? "—"}</Text>
-      {line ? (
-        <Text>Zeitwert / Depreciation: {eur(line.quoteEur)} × ({line.lifespanYears} − {line.ageYears}) / {line.lifespanYears} = {eur(line.maxFairEur)} (Lebensdauer / lifespan: {line.sourceName})</Text>
-      ) : <Text style={styles.muted}>Zeitwert / Depreciation: Kosten, Alter oder Lebensdauer fehlen / cost, age or lifespan missing.</Text>}
+      <Text>Abzug / Deduction: {damage.deductionReason}</Text>
+      {damage.deductionSteps.map((s) => <Text key={s} style={{ fontFamily: "Courier" }}>{s}</Text>)}
       <Text>Antwort Mieter / Tenant response: {response ? `${response.response === "accepted" ? "akzeptiert / accepted" : "bestritten / disputed"}${response.comment ? ` – ${response.comment}` : ""}${response.counterAmountEur != null ? ` (Gegenangebot / counter-offer ${eur(response.counterAmountEur)})` : ""}` : "—"}</Text>
       <Text style={styles.hash}>Foto SHA-256 / Photo SHA-256: {damage.afterSha256 ?? "—"}</Text>
       <Text style={styles.hash}>Ausschnitt SHA-256 / Crop SHA-256: {finding.cropSha256 ?? "—"}</Text>
@@ -155,7 +162,22 @@ export function HandoverReportDoc({ data, role }: { data: ReportPayload; role: s
             </View>
           ))}
           {data.lines.length === 0 && <Text style={styles.muted}>Keine berechneten Positionen / No calculated items.</Text>}
-          <Text style={{ marginTop: 6 }}>Forderung / Demand: {eur(data.totals.demandEur)} · Höchstens / Maximum fair: {eur(data.totals.maxFairEur)} · Differenz / Saved: {eur(data.totals.savedEur)}</Text>
+          <Text style={{ marginTop: 6 }}>Kautionsabzug gesamt / Total deposit deduction: {rangeEur(data.deductionTotal ?? [0, 0])} (fairer Höchstbetrag / fair maximum {eur((data.deductionTotal ?? [0, 0])[1])})</Text>
+          {data.depositEur != null
+            ? <Text>Kaution / Deposit: {eur(data.depositEur)} · Rückzahlung / To return: {data.remainingDeposit ? rangeEur(data.remainingDeposit) : "—"}</Text>
+            : <Text style={styles.muted}>Kaution nicht angegeben / Deposit not entered.</Text>}
+        </View>
+
+        <View wrap={false}>
+          <Text style={styles.h2}>Quellen / Sources</Text>
+          {(data.sources ?? []).length === 0 && <Text style={styles.muted}>Keine Tarif- oder Lebensdauerquellen verwendet / No rate or lifespan sources used.</Text>}
+          {(data.sources ?? []).map((s) => (
+            <View key={`${s.kind}-${s.label}`} style={{ marginBottom: 3 }}>
+              <Text>{s.kind}: {s.label}</Text>
+              <Text style={styles.muted}>{s.sourceName}{s.sourceDate ? ` · ${s.sourceDate}` : " · Datum nicht verifiziert / date not verified"}</Text>
+              {s.sourceUrl ? <Link style={styles.link} src={s.sourceUrl}>{s.sourceUrl}</Link> : null}
+            </View>
+          ))}
         </View>
 
         <Text style={styles.h2}>Räume / Rooms</Text>

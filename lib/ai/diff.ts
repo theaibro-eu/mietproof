@@ -4,17 +4,21 @@ import { generateJson } from "@/lib/ai/generateJson";
 import { urlToInlinePart } from "@/lib/ai/image";
 import { diffInstruction } from "@/lib/ai/prompts";
 import { logAiError } from "@/lib/ai/client";
-import { DIFF_SCHEMA, diffResultSchema, type DiffDamage } from "@/lib/ai/schemas";
+import { DIFF_SCHEMA, diffResultSchema, ITEM_CATEGORIES, type MoveOutDamage } from "@/lib/ai/schemas";
 import { stripPhotoIds, validateDamages, type PhotoRef } from "@/lib/engine/damage";
-import type { Author, Classification, Damage, FindingCategory, FindingSurface } from "@/types/mietproof";
+import { normalizeItemCategory, normalizeRepairPlan } from "@/lib/engine/repairPlan";
+import type { Author, Classification, Damage, FindingCategory, FindingSurface, RepairPlan } from "@/types/mietproof";
 
 const MAX_PER_PHASE = 3;
+const CLASS: Record<MoveOutDamage["classification"], Classification> = { normal_wear: "NORMAL_WEAR", pre_existing: "PRE_EXISTING", new_damage: "NEW_DAMAGE" };
 
 export interface SuggestedDamage extends Damage {
   category: FindingCategory;
   surface: FindingSurface;
   classification: Classification;
   reasoning: string;
+  estimatedSize: string;
+  repairPlan: RepairPlan | null;
 }
 
 export interface DiffApiResult {
@@ -67,9 +71,17 @@ export async function diffPhotos(input: { apartmentId: string; room: string; ite
     );
     if (!result.sameView) return { sameView: false, viewAdvice: result.viewAdvice || "Retake the Move-Out photo from the Move-In angle.", damages: [], ignoredChanges: result.ignoredChanges };
 
-    const damages: SuggestedDamage[] = result.damages.flatMap((raw: DiffDamage) => {
-      const [d] = validateDamages([raw], outPhotos, context.roomName);
-      return d ? [{ ...d, category: raw.category, surface: raw.surface, classification: raw.classification, reasoning: stripPhotoIds(raw.reasoning) }] : [];
+    const damages: SuggestedDamage[] = result.damages.flatMap((raw: MoveOutDamage) => {
+      const [d] = validateDamages([{
+        room: context.roomName, source_photo_id: raw.source_photo_id, video_timestamp: raw.video_timestamp, box_2d: raw.box_2d,
+        damage_label: raw.title, location_description: raw.location, severity: raw.severity, expert_suggestion: "",
+        item_category: normalizeItemCategory(raw.item_category, ITEM_CATEGORIES), confidence: raw.confidence / 100,
+      }], outPhotos, context.roomName);
+      return d ? [{
+        ...d, category: raw.category, surface: raw.surface, classification: CLASS[raw.classification],
+        reasoning: stripPhotoIds(raw.classification_reason), estimatedSize: stripPhotoIds(raw.estimated_size).slice(0, 80),
+        repairPlan: normalizeRepairPlan(raw.repair_plan),
+      }] : [];
     });
     return { sameView: true, viewAdvice: "", damages, ignoredChanges: result.ignoredChanges.map(stripPhotoIds) };
   } catch (error) {

@@ -1,12 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { atRates } from "@/data/atRates";
 import { austrianLifespans } from "@/data/austrianLifespans";
-import { repairCostReferences } from "@/data/repairCostReferences";
+import { breakdownFor, breakdownToLine } from "@/lib/costing";
 import { canonicalJson } from "@/lib/engine/canonicalJson";
 import { sha256Hex } from "@/lib/engine/hash";
-import { damageLine, totals as sumTotals } from "@/lib/engine/zeitwert";
-import type { ClaimLine, ClaimResponse, ClaimSnapshot } from "@/types/mietproof";
+import { totals as sumTotals } from "@/lib/engine/zeitwert";
+import type { ClaimLine, ClaimResponse, ClaimSnapshot, PropertyDetails, RepairPlan } from "@/types/mietproof";
 
 const idSchema = z.string().uuid();
 const sendSchema = z.object({ findingIds: z.array(z.string().uuid()).min(1).max(200) });
@@ -64,9 +65,10 @@ export async function POST(request: Request, { params }: Context) {
 
   try {
     const supabase = db();
-    const { data: apt, error: aptError } = await supabase.from("apartments").select("rooms, tenant_move_out_submitted_at").eq("id", parsed.data).maybeSingle();
+    const { data: apt, error: aptError } = await supabase.from("apartments").select("rooms, property_details, tenant_move_out_submitted_at").eq("id", parsed.data).maybeSingle();
     if (aptError) throw aptError;
     if (!apt) return NextResponse.json({ error: "Tenancy not found." }, { status: 404 });
+    const itemYears = ((apt.property_details ?? {}) as Partial<PropertyDetails>).itemYears;
     const roomName = (slug: string) => (Array.isArray(apt.rooms) ? (apt.rooms as { slug: string; name: string }[]).find((r) => r.slug === slug)?.name : undefined) ?? slug;
     const submittedAt = (apt.tenant_move_out_submitted_at as string | null) ?? null;
 
@@ -103,23 +105,24 @@ export async function POST(request: Request, { params }: Context) {
           return NextResponse.json({ error: `"${label}": this area was documented undamaged by the tenant on ${new Date(submittedAt).toLocaleDateString("de-AT")}.` }, { status: 409 });
         }
       }
-      const costSource = (f.cost_source as "quote" | "estimate" | null) ?? "quote";
-      let quote = f.quote_eur == null ? null : Number(f.quote_eur);
-      let costDetail = "Contractor quote";
-      if (costSource === "estimate") {
-        const ref = repairCostReferences.find((r) => r.key === f.cost_reference_key);
-        if (!ref) return NextResponse.json({ error: `"${label}": the selected reference estimate is not available.` }, { status: 409 });
-        quote = ref.amountEur;
-        costDetail = `Estimate: ${ref.label} – ${ref.sourceName}, ${ref.sourceUrl} (retrieved ${ref.retrievedOn})`;
+      if (f.confirmed !== true || f.classification !== "NEW_DAMAGE") {
+        return NextResponse.json({ error: `"${label}": only confirmed new damage can be claimed.` }, { status: 409 });
       }
-      const line = damageLine({
-        id: findingId, label, confirmed: f.confirmed === true, rejected: f.rejected === true, classification: f.classification as string,
-        quoteEur: quote, ageYears: f.age_years == null ? null : Number(f.age_years), lifespanKey: (f.lifespan_key as string | null) ?? null,
+      const breakdown = breakdownFor({
+        classification: "NEW_DAMAGE",
+        repairPlan: (f.repair_plan as RepairPlan | null) ?? null,
+        quoteEur: f.quote_eur == null ? null : Number(f.quote_eur),
+        ageYears: f.age_years == null ? null : Number(f.age_years),
+        lifespanKey: (f.lifespan_key as string | null) ?? null,
+        itemCategory: (f.item_category as string | null) ?? null,
         customLifespanYears: f.custom_lifespan_years == null ? null : Number(f.custom_lifespan_years),
-      }, austrianLifespans);
-      if (!line) {
-        return NextResponse.json({ error: `"${label}": confirm it as new damage and enter the quote, item age and lifespan before sending.` }, { status: 409 });
+      }, { rates: atRates, lifespans: austrianLifespans, itemYears });
+      const line = breakdownToLine(findingId, label, breakdown);
+      if (!line || !breakdown.cost) {
+        return NextResponse.json({ error: `"${label}": enter a quote, the item age and the lifespan before sending.` }, { status: 409 });
       }
+      const costSource = breakdown.cost.kind;
+      const costDetail = breakdown.cost.label + (breakdown.cost.sourceUrl ? `, ${breakdown.cost.sourceUrl}` : "");
       lines.push({
         ...line,
         findingId,
@@ -136,6 +139,9 @@ export async function POST(request: Request, { params }: Context) {
         cropSha256: (f.crop_sha256 as string | null) ?? null,
         costSource,
         costSourceDetail: costDetail,
+        deductionMin: breakdown.deduction.range[0],
+        deductionSteps: breakdown.deduction.steps,
+        repairSteps: breakdown.cost && f.repair_plan ? (f.repair_plan as RepairPlan).whatIsRequired : [],
       });
     }
 

@@ -51,6 +51,9 @@ export interface PropertyDetails {
   outdoor: "balcony" | "terrace" | "both" | "none" | null;
   extras: ExtraSpace[];
   roomsCustomized: boolean;
+  /** Year each lifespan item was installed or last renewed, keyed by lifespan key (e.g. wall_paint: 2023). */
+  itemYears?: Record<string, number>;
+  depositEur?: number | null;
 }
 
 export interface PropertyRoom {
@@ -67,6 +70,18 @@ export interface Furniture {
 
 export type MergeStatus = "agreed" | "different" | "landlord_only" | "tenant_only";
 export type Severity = "minor" | "moderate" | "severe";
+export type Trade = "painter" | "plumber" | "carpenter" | "flooring" | "cleaning" | "other";
+export type RateUnit = "m2" | "m" | "piece" | "hour";
+
+/** AI-described repair. Never contains prices; costs are computed in lib/costing.ts. */
+export interface RepairPlan {
+  whatIsRequired: string[];
+  materialsNeeded: string[];
+  trade: Trade;
+  estimatedLaborHours: number;
+  quantity: number;
+  unit: RateUnit;
+}
 
 /** One AI-localised damage. box2d is Gemini's [ymin, xmin, ymax, xmax] on a 0–1000 scale. */
 export interface Damage {
@@ -200,6 +215,7 @@ export interface LifespanEntry {
   status: LifespanStatus;
   sourceName: string;
   sourceUrl: string;
+  sourceDate: string | null;
   note: string;
 }
 
@@ -239,7 +255,18 @@ export interface ReportDamage {
   afterSha256: string | null;
   line: ZeitwertLine | null;
   costSourceDetail: string | null;
+  deductionRange: [number, number];
+  deductionReason: string;
+  deductionSteps: string[];
   response: ClaimResponse | null;
+}
+
+export interface ReportSource {
+  kind: "Rate" | "Lifespan";
+  label: string;
+  sourceName: string;
+  sourceUrl: string;
+  sourceDate: string | null;
 }
 
 export interface ReportTimelineEvent {
@@ -258,6 +285,10 @@ export interface ReportPayload {
   lines: ZeitwertLine[];
   totals: { demandEur: number; maxFairEur: number; savedEur: number };
   damages: ReportDamage[];
+  deductionTotal: [number, number];
+  depositEur: number | null;
+  remainingDeposit: [number, number] | null;
+  sources: ReportSource[];
   claims: ClaimSnapshot[];
   responses: ClaimResponse[];
   timeline: ReportTimelineEvent[];
@@ -279,6 +310,9 @@ export interface ClaimLine extends ZeitwertLine {
   cropSha256?: string | null;
   costSource?: "quote" | "estimate";
   costSourceDetail?: string;
+  deductionMin?: number;
+  deductionSteps?: string[];
+  repairSteps?: string[];
 }
 
 export interface ClaimSnapshot {
@@ -331,5 +365,7 @@ export interface DamageFinding {
   customLifespanYears: number | null;
   costSource: "quote" | "estimate" | null;
   costReferenceKey: string | null;
+  estimatedSize: string | null;
+  repairPlan: RepairPlan | null;
   createdAt: string;
 }

@@ -175,6 +175,7 @@ export function RoomWizard() {
             moveInEntries={moveInEntries}
             moveInLockedAt={apartment.moveInLockedAt}
             tenantSubmittedAt={apartment.tenantMoveOutSubmittedAt}
+            itemYears={apartment.propertyDetails.itemYears}
             readOnly={isLocked}
             onEntrySaved={onEntrySaved}
             onNext={goNext}

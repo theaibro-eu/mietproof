@@ -36,3 +36,12 @@ describe("invite codes", () => {
     expect(normalizeInviteCode(" ab3k-7mx9 ")).toBe("AB3K7MX9");
   });
 });
+
+describe("detailsFromWizard keeps settlement inputs", () => {
+  it("does not drop item years or the deposit when the layout changes", () => {
+    const previous = { ...detailsFromWizard("studio", null, 1, ["kitchen"]), itemYears: { wall_paint: 2023 }, depositEur: 1500 };
+    const next = detailsFromWizard("apartment", 2, 1, ["kitchen"], previous);
+    expect(next.itemYears).toEqual({ wall_paint: 2023 });
+    expect(next.depositEur).toBe(1500);
+  });
+});

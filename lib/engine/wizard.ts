@@ -81,5 +81,7 @@ export function detailsFromWizard(
     outdoor: spaces.includes("balcony") ? "balcony" : "none",
     extras,
     roomsCustomized: false,
+    ...(previous?.itemYears ? { itemYears: previous.itemYears } : {}),
+    ...(previous?.depositEur !== undefined ? { depositEur: previous.depositEur } : {}),
   };
 }

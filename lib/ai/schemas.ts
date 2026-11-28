@@ -29,11 +29,40 @@ export const diffDamageSchema = z.object({
   reasoning: z.string(),
 });
 
-/** Shape only; photo ids and boxes are checked deterministically in lib/engine/damage.ts. */
+export const ITEM_CATEGORIES = [...LIFESPAN_KEYS, "other"] as const;
+export const TRADES = ["painter", "plumber", "carpenter", "flooring", "cleaning", "other"] as const;
+
+export const repairPlanSchema = z.object({
+  what_is_required: z.array(z.string()),
+  materials_needed: z.array(z.string()),
+  trade: z.enum(TRADES),
+  estimated_labor_hours: z.number(),
+  quantity: z.number(),
+  unit: z.enum(["m2", "m", "piece", "hour"]),
+});
+
+/** Move-Out damage: describes the repair, never prices it. Labor hours are range-checked in lib/ai/diff.ts. */
+export const moveOutDamageSchema = z.object({
+  source_photo_id: z.string(),
+  video_timestamp: z.number().nullable(),
+  box_2d: z.array(z.number()),
+  title: z.string(),
+  location: z.string(),
+  estimated_size: z.string(),
+  classification: z.enum(["normal_wear", "pre_existing", "new_damage"]),
+  confidence: z.number(),
+  severity: z.enum(["minor", "moderate", "severe"]),
+  classification_reason: z.string(),
+  repair_plan: repairPlanSchema,
+  item_category: z.string(),
+  category: findingCategorySchema,
+  surface: findingSurfaceSchema,
+});
+
 export const diffResultSchema = z.object({
   sameView: z.boolean(),
   viewAdvice: z.string(),
-  damages: z.array(diffDamageSchema),
+  damages: z.array(moveOutDamageSchema),
   ignoredChanges: z.array(z.string()),
   debugError: z.string().optional(),
 });
@@ -80,12 +109,44 @@ const DAMAGE_JSON_SCHEMA = {
   required: ["room", "source_photo_id", "video_timestamp", "damage_label", "location_description", "severity", "box_2d", "expert_suggestion", "item_category", "confidence", "category", "surface", "classification", "reasoning"],
 };
 
+const MOVE_OUT_DAMAGE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    source_photo_id: { type: "string", description: "Id of the Move-Out photo the box is drawn on, exactly as given." },
+    video_timestamp: { type: ["number", "null"] },
+    box_2d: { type: "array", items: { type: "integer" }, minItems: 4, maxItems: 4, description: "[ymin, xmin, ymax, xmax] normalized to 0-1000." },
+    title: { type: "string" },
+    location: { type: "string" },
+    estimated_size: { type: "string", description: "e.g. '25 cm long', 'about 0.5 m2'" },
+    classification: { type: "string", enum: ["normal_wear", "pre_existing", "new_damage"] },
+    confidence: { type: "number", minimum: 0, maximum: 100 },
+    severity: { type: "string", enum: ["minor", "moderate", "severe"] },
+    classification_reason: { type: "string", description: "One sentence." },
+    repair_plan: {
+      type: "object",
+      properties: {
+        what_is_required: { type: "array", items: { type: "string" }, description: "Ordered repair steps." },
+        materials_needed: { type: "array", items: { type: "string" } },
+        trade: { type: "string", enum: [...TRADES] },
+        estimated_labor_hours: { type: "number", minimum: 0.25, maximum: 40 },
+        quantity: { type: "number", minimum: 0 },
+        unit: { type: "string", enum: ["m2", "m", "piece", "hour"] },
+      },
+      required: ["what_is_required", "materials_needed", "trade", "estimated_labor_hours", "quantity", "unit"],
+    },
+    item_category: { type: "string", enum: [...ITEM_CATEGORIES] },
+    category: { type: "string", enum: ["CRACK", "HOLE", "SCRATCH", "STAIN", "BURN", "WATER_DAMAGE", "BROKEN_FIXTURE", "MISSING_FIXTURE", "PAINT_DAMAGE", "OTHER"] },
+    surface: { type: "string", enum: ["wall", "ceiling", "floor", "door", "window", "cabinet", "furniture_inventory", "sanitary", "appliance", "other"] },
+  },
+  required: ["source_photo_id", "video_timestamp", "box_2d", "title", "location", "estimated_size", "classification", "confidence", "severity", "classification_reason", "repair_plan", "item_category", "category", "surface"],
+};
+
 export const DIFF_SCHEMA = {
   type: "object",
   properties: {
     sameView: { type: "boolean" },
     viewAdvice: { type: "string" },
-    damages: { type: "array", items: DAMAGE_JSON_SCHEMA },
+    damages: { type: "array", items: MOVE_OUT_DAMAGE_JSON_SCHEMA },
     ignoredChanges: { type: "array", items: { type: "string" } },
   },
   required: ["sameView", "viewAdvice", "damages", "ignoredChanges"],
@@ -120,5 +181,6 @@ export const LETTER_SCHEMA = {
 export type InterrogationResult = z.infer<typeof interrogationResultSchema>;
 export type DiffResult = z.infer<typeof diffResultSchema>;
 export type DiffDamage = z.infer<typeof diffDamageSchema>;
+export type MoveOutDamage = z.infer<typeof moveOutDamageSchema>;
 export type AuditResult = z.infer<typeof auditResultSchema>;
 export type LetterResult = z.infer<typeof letterResultSchema>;

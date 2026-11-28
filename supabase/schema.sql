@@ -96,6 +96,8 @@ create table findings (
   custom_lifespan_years numeric(5,1),
   cost_source text check (cost_source in ('quote','estimate')),
   cost_reference_key text,
+  estimated_size text,
+  repair_plan jsonb,
   created_at timestamptz not null default now()
 );
 

@@ -14,7 +14,7 @@ import { getFindingsForEntries, updateFinding } from "@/lib/db/findings";
 import { checkCompleteness } from "@/lib/engine/completeness";
 import { checklistFor, getRooms, hasPhoto, itemLabel, roomStatus } from "@/lib/engine/propertyLayout";
 import { authorForRole, primaryAuthor } from "@/lib/engine/roles";
-import { persistConfirmedFinding } from "@/lib/media/persistFinding";
+import { persistConfirmedFinding, toFindingPatch, type SettlementPatch } from "@/lib/media/persistFinding";
 import { markHandoverChanged } from "@/lib/session/handoverEvents";
 import { getRole } from "@/lib/session/role";
 import { useAuthor } from "@/components/shell/useAuthor";
@@ -121,7 +121,10 @@ export function ReviewScreen() {
       setPendingSuggestion(id, key(entry), { ...current, findings: current.findings.map((item) => (item.id === updated.id ? updated : item)) });
       setSuggestions(getPendingSuggestions(id));
     } else if (updated.savedId) {
-      setSavedFindings((all) => ({ ...all, [key(entry)]: (all[key(entry)] ?? []).map((f) => (f.id === updated.savedId ? { ...f, classification: updated.classification, confirmed: updated.confirmed, rejected: Boolean(updated.rejected) } : f)) }));
+      setSavedFindings((all) => ({ ...all, [key(entry)]: (all[key(entry)] ?? []).map((f) => (f.id === updated.savedId ? {
+        ...f, classification: updated.classification, confirmed: updated.confirmed, rejected: Boolean(updated.rejected),
+        quoteEur: updated.quoteEur ?? null, ageYears: updated.ageYears ?? null, lifespanKey: updated.lifespanKey ?? null, customLifespanYears: updated.customLifespanYears ?? null,
+      } : f)) }));
     }
   }
 
@@ -151,8 +154,13 @@ export function ReviewScreen() {
   }
 
   function changeFinding(entry: Entry, finding: PendingFinding, classification: Classification) {
-    if (finding.savedId) void updateFinding(finding.savedId, { classification, confirmed: false }).catch(() => undefined);
-    updatePending(entry, { ...finding, classification, reasoning: "Changed by you", confirmed: false });
+    if (finding.savedId) void updateFinding(finding.savedId, { classification }).catch(() => undefined);
+    updatePending(entry, { ...finding, classification });
+  }
+
+  function editFinding(entry: Entry, finding: PendingFinding, patch: SettlementPatch) {
+    if (finding.savedId) void updateFinding(finding.savedId, toFindingPatch(patch)).catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not save."));
+    updatePending(entry, { ...finding, ...patch });
   }
 
   const analysed = photoEntries.filter((e) => e.confirmed || suggestions[key(e)] || (savedFindings[key(e)]?.length ?? 0) > 0).length;
@@ -221,6 +229,8 @@ export function ReviewScreen() {
                 {s?.aiOffline && <p className="ai-health-badge is-offline" role="status">AI offline – add damage manually in the room if needed</p>}
                 {s && !s.sameView && !s.aiOffline && <p className="photo-request">Match this view: {s.viewAdvice}</p>}
                 {displayedFindings.length > 0 && <FindingSuggestionList findings={displayedFindings} readOnly={isLocked} activeId={activeFindingId} fallbackPhotoUrl={entry.photoUrls.at(-1) ?? null}
+                  moveInPhotoUrl={before?.photoUrls[0] ?? null} itemYears={apartment.propertyDetails.itemYears}
+                  onEdit={(f, patch) => editFinding(entry, f, patch)}
                   onFocus={setActiveFindingId} onConfirm={(f) => void confirmFinding(entry, f)} onReject={(f) => void rejectFinding(entry, f)}
                   onChangeClassification={(f, c) => changeFinding(entry, f, c)} />}
                 {s?.sameView && displayedFindings.length === 0 && <p className="notice notice-success">No damage found in this comparison.</p>}

@@ -84,7 +84,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const onThemeChange = () => applyTheme(getTheme());
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     media.addEventListener("change", onThemeChange);
-    return () => media.removeEventListener("change", onThemeChange);
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => document.documentElement.classList.add("sidebar-anim")); });
+    return () => {
+      cancelAnimationFrame(frame);
+      media.removeEventListener("change", onThemeChange);
+    };
   }, []);
 
   useEffect(() => {

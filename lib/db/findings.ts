@@ -1,5 +1,5 @@
 import { getSupabaseClient } from "@/lib/db/supabase";
-import type { Classification, DamageFinding, FindingCategory, FindingSurface, Severity } from "@/types/mietproof";
+import type { Classification, DamageFinding, FindingCategory, FindingSurface, RepairPlan, Severity } from "@/types/mietproof";
 
 export interface FindingInput {
   category: FindingCategory;
@@ -22,6 +22,12 @@ export interface FindingInput {
   videoTimestamp?: number | null;
   cropUrl?: string | null;
   cropSha256?: string | null;
+  estimatedSize?: string | null;
+  repairPlan?: RepairPlan | null;
+  quoteEur?: number | null;
+  ageYears?: number | null;
+  lifespanKey?: string | null;
+  customLifespanYears?: number | null;
 }
 
 export type FindingPatch = Partial<Pick<DamageFinding, "classification" | "confirmed" | "rejected" | "quoteEur" | "ageYears" | "lifespanKey" | "customLifespanYears" | "costSource" | "costReferenceKey" | "cropUrl" | "cropSha256">>;
@@ -56,6 +62,8 @@ interface FindingRow {
   custom_lifespan_years?: number | null;
   cost_source?: "quote" | "estimate" | null;
   cost_reference_key?: string | null;
+  estimated_size?: string | null;
+  repair_plan?: RepairPlan | null;
   created_at: string;
 }
 
@@ -118,11 +126,22 @@ export async function createFinding(entryId: string, finding: FindingInput): Pro
     video_timestamp: finding.videoTimestamp ?? null,
     crop_url: finding.cropUrl ?? null,
     crop_sha256: finding.cropSha256 ?? null,
+    estimated_size: finding.estimatedSize ?? null,
+    repair_plan: finding.repairPlan ?? null,
+    quote_eur: finding.quoteEur ?? null,
+    age_years: finding.ageYears ?? null,
+    lifespan_key: finding.lifespanKey ?? null,
+    custom_lifespan_years: finding.customLifespanYears ?? null,
+    ...(finding.quoteEur != null ? { cost_source: "quote" } : {}),
   };
   const supabase = getSupabaseClient();
   let result = await supabase.from("findings").insert(row).select("*").single();
+  // Step down one migration at a time (009 → 008 → base) so a missing column never loses the finding.
   if (result.error && missingColumn(result.error)) {
-    // Before migration 008 only the base columns exist; keep the finding rather than lose it.
+    const without009 = Object.fromEntries(Object.entries(row).filter(([k]) => k !== "estimated_size" && k !== "repair_plan"));
+    result = await supabase.from("findings").insert(without009).select("*").single();
+  }
+  if (result.error && missingColumn(result.error)) {
     result = await supabase.from("findings").insert(Object.fromEntries(Object.entries(row).filter(([k]) => LEGACY_COLUMNS.has(k)))).select("*").single();
   }
   if (result.error) throw result.error;
@@ -172,6 +191,8 @@ function mapFinding(row: FindingRow): DamageFinding {
     customLifespanYears: row.custom_lifespan_years == null ? null : Number(row.custom_lifespan_years),
     costSource: row.cost_source ?? null,
     costReferenceKey: row.cost_reference_key ?? null,
+    estimatedSize: row.estimated_size ?? null,
+    repairPlan: row.repair_plan && typeof row.repair_plan === "object" ? row.repair_plan : null,
     createdAt: row.created_at,
   };
 }

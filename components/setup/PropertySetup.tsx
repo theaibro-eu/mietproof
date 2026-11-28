@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { RoomsEditor } from "@/components/setup/RoomsEditor";
+import { austrianLifespans } from "@/data/austrianLifespans";
 import { getApartment, updatePropertySetup } from "@/lib/db/apartments";
 import { getEntries } from "@/lib/db/inspections";
 import { generateRooms, hasPhoto, propertyTypeLabel } from "@/lib/engine/propertyLayout";
@@ -163,6 +164,22 @@ export function PropertySetup() {
     }, 600);
   }
 
+  function saveDetails(patch: Partial<Apartment["propertyDetails"]>) {
+    if (!apartment) return;
+    const propertyDetails = { ...apartment.propertyDetails, ...patch };
+    setApartment({ ...apartment, propertyDetails });
+    persist({ propertyDetails }, 600);
+  }
+
+  function saveItemYear(key: string, raw: string) {
+    if (!apartment) return;
+    const itemYears = { ...(apartment.propertyDetails.itemYears ?? {}) };
+    const year = Math.floor(Number(raw));
+    if (raw === "" || !Number.isFinite(year)) delete itemYears[key];
+    else itemYears[key] = year;
+    saveDetails({ itemYears });
+  }
+
   function changeRooms(next: PropertyRoom[]) {
     setRooms(next);
     setCustomized(true);
@@ -272,6 +289,27 @@ export function PropertySetup() {
               {kind === "single_room" && <label>Room number<input maxLength={20} placeholder="e.g. 3" value={roomNumber} onChange={(e) => saveUnit({ roomNumber: e.target.value })} /></label>}
               <label>Address<input maxLength={160} placeholder="Street, postcode, city" autoComplete="street-address" value={address} onChange={(e) => saveUnit({ address: e.target.value })} /></label>
               <label>Landlord name<input maxLength={120} autoComplete="name" value={landlordName} onChange={(e) => saveUnit({ landlordName: e.target.value })} /></label>
+              {apartment && (
+                <>
+                  <label>Deposit / Kaution (€)
+                    <input type="number" min="0" step="1" inputMode="decimal" value={apartment.propertyDetails.depositEur ?? ""}
+                      onChange={(e) => saveDetails({ depositEur: e.target.value === "" ? null : Math.max(0, Number(e.target.value)) })} />
+                  </label>
+                  <fieldset className="item-years">
+                    <legend>Year installed or last renewed (optional)</legend>
+                    <p className="subtle">Used to pre-fill the item age when a damage is charged at depreciated value (Zeitwert).</p>
+                    <div className="field-grid">
+                      {austrianLifespans.map((l) => (
+                        <label key={l.key}>{l.label}
+                          <input type="number" min="1950" max={new Date().getFullYear()} step="1" inputMode="numeric" placeholder="e.g. 2022"
+                            value={apartment.propertyDetails.itemYears?.[l.key] ?? ""}
+                            onChange={(e) => saveItemYear(l.key, e.target.value)} />
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                </>
+              )}
               <div className="segmented" role="group" aria-label="Furnished">
                 <button type="button" aria-pressed={furniture.furnished === true} onClick={() => saveUnit({ furniture: { ...furniture, furnished: true } })}>Furnished</button>
                 <button type="button" aria-pressed={furniture.furnished === false} onClick={() => saveUnit({ furniture: { furnished: false, items: [] } })}>Unfurnished</button>

@@ -12,7 +12,7 @@ import { upsertEntry } from "@/lib/db/inspections";
 import { getFindingsForEntries, updateFinding } from "@/lib/db/findings";
 import { confidenceBucket } from "@/lib/engine/damage";
 import { stampsForPhotos } from "@/lib/engine/evidence";
-import { persistConfirmedFinding } from "@/lib/media/persistFinding";
+import { persistConfirmedFinding, toFindingPatch, type SettlementPatch } from "@/lib/media/persistFinding";
 import type { UploadedFile } from "@/lib/media/upload";
 import { getPendingSuggestions, setPendingSuggestion, type PendingFinding, type PendingSuggestion } from "@/lib/session/pendingSuggestions";
 import { markHandoverChanged } from "@/lib/session/handoverEvents";
@@ -31,6 +31,7 @@ interface RoomStepProps {
   moveInEntries: Entry[];
   moveInLockedAt?: string | null;
   tenantSubmittedAt?: string | null;
+  itemYears?: Record<string, number>;
   readOnly: boolean;
   isPrimary: boolean;
   onEntrySaved: (entry: Entry) => void;
@@ -68,13 +69,15 @@ export async function requestDiff(apartmentId: string, room: string, itemKey: st
       itemCategory: d.itemCategory,
       sourcePhotoUrl: d.sourcePhotoUrl,
       videoTimestamp: d.videoTimestamp,
+      estimatedSize: d.estimatedSize,
+      repairPlan: d.repairPlan,
     })),
   };
 }
 
 const toPending = (f: DamageFinding): PendingFinding => ({ ...f, id: f.id, savedId: f.id });
 
-export function RoomStep({ apartmentId, phase, author, room, items, entries, moveInEntries, moveInLockedAt, tenantSubmittedAt, readOnly, isPrimary, onEntrySaved, onNext }: RoomStepProps) {
+export function RoomStep({ apartmentId, phase, author, room, items, entries, moveInEntries, moveInLockedAt, tenantSubmittedAt, itemYears, readOnly, isPrimary, onEntrySaved, onNext }: RoomStepProps) {
   const [entryByKey, setEntryByKey] = useState(() => new Map(entries.map((entry) => [entry.itemKey, entry])));
   const latest = useRef(entryByKey);
   const [notes, setNotes] = useState(() => Object.fromEntries(entries.map((entry) => [entry.itemKey, entry.note ?? ""])));
@@ -210,8 +213,13 @@ export function RoomStep({ apartmentId, phase, author, room, items, entries, mov
   }
 
   function changeClassification(itemKey: string, finding: PendingFinding, classification: Classification) {
-    if (finding.savedId) void updateFinding(finding.savedId, { classification, confirmed: false }).catch(() => undefined);
-    replaceFinding(itemKey, { ...finding, classification, reasoning: "Changed by you", confirmed: false });
+    if (finding.savedId) void updateFinding(finding.savedId, { classification }).catch(() => undefined);
+    replaceFinding(itemKey, { ...finding, classification });
+  }
+
+  function editFinding(itemKey: string, finding: PendingFinding, patch: SettlementPatch) {
+    if (finding.savedId) void updateFinding(finding.savedId, toFindingPatch(patch)).catch((e: unknown) => setFindingError((s) => ({ ...s, [itemKey]: e instanceof Error ? e.message : "Could not save." })));
+    replaceFinding(itemKey, { ...finding, ...patch });
   }
 
   function addManualDamage(itemKey: string, input: { damageLabel: string; locationDescription: string; severity: Severity }) {
@@ -293,8 +301,10 @@ export function RoomStep({ apartmentId, phase, author, room, items, entries, mov
                   ? <>
                       <p className="subtle">Found {displayed.filter((f) => !f.rejected).length} possible damage{displayed.filter((f) => !f.rejected).length === 1 ? "" : "s"}. Only damages you confirm are used in the settlement.</p>
                       <FindingSuggestionList findings={displayed} readOnly={readOnly} activeId={activeFindingId} fallbackPhotoUrl={photos.at(-1) ?? null} onFocus={setActiveFindingId}
+                        moveInPhotoUrl={moveIn?.photoUrls[0] ?? null} itemYears={itemYears}
                         onConfirm={(f) => void confirmFinding(item.key, f)} onReject={(f) => void rejectFinding(item.key, f)}
-                        onChangeClassification={(f, c) => changeClassification(item.key, f, c)} />
+                        onChangeClassification={(f, c) => changeClassification(item.key, f, c)}
+                        onEdit={(f, patch) => editFinding(item.key, f, patch)} />
                     </>
                   : suggestion?.sameView && <p className="notice notice-success">No damage found in this comparison.</p>}
                 {findingError[item.key] && <p className="notice notice-warning" role="alert">{findingError[item.key]}</p>}

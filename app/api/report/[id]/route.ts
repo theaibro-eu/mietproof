@@ -1,14 +1,15 @@
 import { z } from "zod";
+import { atRates } from "@/data/atRates";
 import { austrianLifespans } from "@/data/austrianLifespans";
-import { repairCostReferences } from "@/data/repairCostReferences";
 import { getApartment } from "@/lib/db/apartments";
 import { getClaimsWithResponses } from "@/lib/db/claims";
 import { getFindingsForEntries } from "@/lib/db/findings";
 import { getEntries, getMetersKeys } from "@/lib/db/inspections";
+import { breakdownFor, breakdownToLine, remainingDeposit, totalDeduction } from "@/lib/costing";
 import { getRooms } from "@/lib/engine/propertyLayout";
 import { buildTimeline } from "@/lib/engine/timeline";
-import { damageLine, totals } from "@/lib/engine/zeitwert";
-import type { ReportDamage, ReportPayload, ZeitwertLine } from "@/types/mietproof";
+import { totals } from "@/lib/engine/zeitwert";
+import type { ReportDamage, ReportPayload, ReportSource } from "@/types/mietproof";
 
 export const maxDuration = 30;
 
@@ -35,8 +36,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const rooms = getRooms(apartment);
     const latestClaim = claimData.claims.at(-1) ?? null;
 
+    const itemYears = apartment.propertyDetails.itemYears;
+    const sources = new Map<string, ReportSource>();
+
     const damages: ReportDamage[] = findings
-      .filter((f) => f.confirmed && !f.rejected && f.classification === "NEW_DAMAGE")
+      .filter((f) => f.confirmed && !f.rejected)
       .map((finding) => {
         const entry = moveOutEntries.find((e) => e.id === finding.entryId);
         const roomName = rooms.find((r) => r.slug === entry?.room)?.name ?? entry?.room ?? "";
@@ -44,9 +48,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         const before = [...inL, ...inT].find((m) => m.room === entry?.room && m.itemKey === entry?.itemKey && m.photoUrls.length > 0)
           ?? [...inL, ...inT].find((m) => m.room === entry?.room && m.itemKey === "overview" && m.photoUrls.length > 0);
         const claimLine = latestClaim?.lines.find((l) => l.entryId === finding.id) ?? null;
-        const quote = finding.costSource === "estimate" ? repairCostReferences.find((r) => r.key === finding.costReferenceKey)?.amountEur ?? null : finding.quoteEur;
-        const line: ZeitwertLine | null = claimLine ?? damageLine({ id: finding.id, label, confirmed: true, rejected: false, classification: finding.classification,
-          quoteEur: quote, ageYears: finding.ageYears, lifespanKey: finding.lifespanKey, customLifespanYears: finding.customLifespanYears }, austrianLifespans);
+        const breakdown = breakdownFor(finding, { rates: atRates, lifespans: austrianLifespans, itemYears });
+        if (breakdown.lifespan && breakdown.deduction.classification === "new_damage") {
+          const l = breakdown.lifespan;
+          sources.set(`lifespan:${l.key}`, { kind: "Lifespan", label: `${l.label}: ${l.years ?? "entered by user"}${l.years ? " years" : ""}`, sourceName: l.sourceName, sourceUrl: l.sourceUrl, sourceDate: l.sourceDate });
+        }
+        if (breakdown.cost?.kind === "estimate" && breakdown.estimate) {
+          const e = breakdown.estimate;
+          sources.set(`rate:${e.sourceUrl}`, { kind: "Rate", label: `${finding.repairPlan?.trade ?? "trade"}: €${e.hourly[0]}–€${e.hourly[1]}/h, callout €${e.callout}`, sourceName: e.sourceName, sourceUrl: e.sourceUrl, sourceDate: e.sourceDate });
+        }
         const response = latestClaim ? claimData.responses.find((r) => r.claimId === latestClaim.id && r.lineKey === finding.id) ?? null : null;
         return {
           finding,
@@ -55,13 +65,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
           beforeUrl: before?.photoUrls[0] ?? null,
           afterUrl: finding.sourcePhotoUrl ?? entry?.photoUrls.at(-1) ?? null,
           afterSha256: finding.sourceSha256 ?? (entry && finding.sourcePhotoUrl ? entry.photoMeta[finding.sourcePhotoUrl]?.sha256 ?? null : null),
-          line,
-          costSourceDetail: claimLine?.costSourceDetail ?? (finding.costSource === "estimate" ? "Estimate (reference table)" : finding.quoteEur != null ? "Contractor quote" : null),
+          line: claimLine ?? breakdownToLine(finding.id, label, breakdown),
+          costSourceDetail: breakdown.cost?.label ?? (breakdown.deduction.classification === "new_damage" ? "Enter a quote" : null),
+          deductionRange: breakdown.deduction.range,
+          deductionReason: breakdown.deduction.reason,
+          deductionSteps: breakdown.deduction.steps,
           response,
         };
       });
 
     const lines = damages.flatMap((d) => (d.line ? [d.line] : []));
+    const deductionTotal = totalDeduction(damages.map((d) => ({ confirmed: true, deduction: { classification: "new_damage", range: d.deductionRange, fairMax: d.deductionRange[1], reason: "", steps: [], needs: "nothing" } })));
+    const depositEur = apartment.propertyDetails.depositEur ?? null;
     const payload: ReportPayload = {
       apartment,
       moveInEntries,
@@ -71,6 +86,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       lines,
       totals: totals(lines),
       damages,
+      deductionTotal,
+      depositEur,
+      remainingDeposit: remainingDeposit(depositEur, deductionTotal),
+      sources: [...sources.values()],
       claims: claimData.claims,
       responses: claimData.responses,
       timeline: buildTimeline(apartment, claimData.claims, claimData.responses),
