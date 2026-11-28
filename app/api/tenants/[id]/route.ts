@@ -12,8 +12,9 @@ const deleteSchema = z.object({ typedName: z.string().trim().min(1).max(120) });
 
 function adminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("Tenant management requires SUPABASE_SERVICE_ROLE_KEY on the server.");
+  // Without the service key, media files may stay in storage after deletion.
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error("Supabase environment variables are not configured.");
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
 }
 
