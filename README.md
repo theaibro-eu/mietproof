@@ -177,14 +177,54 @@ demo-dataset/
     └── hallway_after.jpeg
 ```
 
-**How to test it:**
+### 🧭 Step-by-step: using the dataset in the app
 
-1. **Landlord:** create a tenant, set up a flat with *Living room*, *Bathroom* and *Hallway*, upload the matching `before/` photo in each room and lock the Move-In report.
-2. **Tenant:** join with the invite code and approve the Move-In report.
-3. **Tenant:** at Move-Out, upload the matching `after/` photo in each room – the AI compares it with the Move-In photo, draws a box around each damage and suggests a classification and repair plan.
-4. Confirm the damages and open **Settlement** to see the cost breakdown, the depreciation (Zeitwert) and the deposit to return – then **Download Full PDF**.
+Download the [`demo-dataset/`](demo-dataset/) folder to your phone or computer first. Open the app (live link or `http://localhost:3000`). You can play both roles on one device – switch with the **profile button at the bottom of the sidebar → Switch role** – or use two devices (e.g. a laptop as landlord and a phone as tenant).
 
-> Tip: upload an `after/` photo for an area that has no `before/` photo to see the **"No Move-In baseline – €0"** guardrail in action.
+**Part 1 – Landlord: document the Move-In**
+
+| # | Where | What to do |
+|---|---|---|
+| 1 | Start page | Click **Continue as landlord**. |
+| 2 | Tenants | Click **+ Create tenant**, enter a name (e.g. *Anna Huber*) → **Create tenant**. The property setup opens. |
+| 3 | Property setup | Choose **Apartment** → number of bedrooms → **Single washroom**. Under *spaces* keep **Living Room** and **Hallway** selected → **Continue**. Optionally enter the address and the **deposit (Kaution)**, e.g. €1,500 → finish the room list. |
+| 4 | Move-In → *Living room* | Click **⇪ Upload photo** and choose `before/living_room.webp`. The AI checks the photo quality. |
+| 5 | Move-In → *Bathroom* | Upload `before/bathroom.webp`. |
+| 6 | Move-In → *Hallway* | Upload `before/hallway.webp` and `before/hallway2.webp` (two angles). |
+| 7 | Review Move-In | Click **Review & finish** → **Lock** → confirm. The report is sealed with a SHA-256 fingerprint. |
+| 8 | Shared report | Copy the **8-character invite code** shown here. |
+
+**Part 2 – Tenant: approve the Move-In report**
+
+| # | Where | What to do |
+|---|---|---|
+| 9 | Start page | **Switch role** (or open the link on a second device) → **Continue as tenant** → **I have a code**. |
+| 10 | Join | Enter the invite code → **Open my rental**. |
+| 11 | Shared report | Check the landlord's photos → **✓ Everything is correct – approve**. The banner *"You have approved the landlord's Move-In report"* appears and Move-In uploads are closed. |
+
+**Part 3 – Tenant: Move-Out**
+
+| # | Where | What to do |
+|---|---|---|
+| 12 | Move-Out → *Living room* | Upload `after/livingroom_after.jpeg` (and `after/livingroom2_after.jpeg`). The AI compares it with the Move-In photo and lists each damage with a **red box**, a **close-up crop**, a **classification** and a **repair plan**. |
+| 13 | Move-Out → *Bathroom* | Upload `after/bathroom_after.jpeg` and `after/bathroom2_after.jpeg`. |
+| 14 | Move-Out → *Hallway* | Upload `after/hallway_after.jpeg`. |
+| 15 | Each damage card | Check the suggestion: **Confirm** or **Reject**, or change the classification (new damage / normal wear / pre-existing / no Move-In baseline). Open **Repair breakdown** to see trade, hours, call-out fee and cost source. |
+| 16 | Dashboard | Click **Submit Move-Out**. Your report is hashed and time-stamped. |
+
+**Part 4 – Landlord: confirm and settle**
+
+| # | Where | What to do |
+|---|---|---|
+| 17 | Move-Out | **Switch role** back to landlord. You now see the tenant's report read-only. Choose **✓ Confirm tenant's Move-Out report**, or **+ Add my own photos or video** to add counter-evidence first. |
+| 18 | Settlement | For each confirmed new damage: enter a **contractor quote** (or keep the estimate), the **item age** and the **lifespan**. The depreciation (Zeitwert) is shown step by step, e.g. `€300 × (1 − 3/30) = €270`. |
+| 19 | Settlement | Check the **total deduction** and the **deposit to return**. |
+| 20 | Any report screen | Click **⇩ Download Full PDF** for the complete handover protocol with photos, marked damages, costs and hashes. |
+| 21 | Sidebar | Open **Chat with Tenant / Chat with Landlord** to discuss the result. |
+
+> 💡 **Try the guardrail:** at Move-Out, upload an `after/` photo in a room where you did **not** upload a `before/` photo. The damage is classified **"No Move-In baseline"** and shown with **€0** and the warning *"Not valid as evidence"* – it never counts towards the deduction.
+>
+> 🤖 **AI offline?** Everything still works: add damages with **+ Add damage manually** and costs fall back to the labelled benchmark.
 
 ## 🔒 Security & privacy
 
