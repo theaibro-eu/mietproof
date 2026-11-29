@@ -158,6 +158,34 @@ node --env-file=.env.local scripts/demo-handover.mjs ./demo-uploads
 
 Creates **"Wohnung Top 7"** (Mariahilfer Straße 45, 1060 Wien) with tenant *Anna Huber*, a €1,500 deposit and invite code `DEMA7WNA`. The landlord's Move-In photos are ready; the script also writes the Move-Out photos to upload during the demo (wall crack, burn mark at the stove, and a damaged room door that was never documented at Move-In → €0).
 
+## 🗂️ Test dataset (real photos)
+
+Want to see how everything works with real photos? Use the ready-made dataset in [`demo-dataset/`](demo-dataset/):
+
+```
+demo-dataset/
+├── before/   → upload these at Move-In (landlord)
+│   ├── living_room.webp
+│   ├── bathroom.webp
+│   ├── hallway.webp
+│   └── hallway2.webp
+└── after/    → upload these at Move-Out (tenant, or landlord as counter-evidence)
+    ├── livingroom_after.jpeg
+    ├── livingroom2_after.jpeg
+    ├── bathroom_after.jpeg
+    ├── bathroom2_after.jpeg
+    └── hallway_after.jpeg
+```
+
+**How to test it:**
+
+1. **Landlord:** create a tenant, set up a flat with *Living room*, *Bathroom* and *Hallway*, upload the matching `before/` photo in each room and lock the Move-In report.
+2. **Tenant:** join with the invite code and approve the Move-In report.
+3. **Tenant:** at Move-Out, upload the matching `after/` photo in each room – the AI compares it with the Move-In photo, draws a box around each damage and suggests a classification and repair plan.
+4. Confirm the damages and open **Settlement** to see the cost breakdown, the depreciation (Zeitwert) and the deposit to return – then **Download Full PDF**.
+
+> Tip: upload an `after/` photo for an area that has no `before/` photo to see the **"No Move-In baseline – €0"** guardrail in action.
+
 ## 🔒 Security & privacy
 
 - Secrets stay server-side; `.env.local` is git-ignored.
